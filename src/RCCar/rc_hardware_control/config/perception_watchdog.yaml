@@ -62,7 +62,8 @@
 #     Cancels the Goal and latches a hold until reset_service is called. Nothing
 #     measures the wheels, so a wedged car trips it too, before Nav2's
 #     progress checker (15 s) can start a Recovery. min_motion_m 0 turns it off.
-#   forward_grace_s: good drives moved 2 cm within 0.27 s of the command.
+#   forward_grace_s: seven recorded drives moved 2 cm within 0.23 to 0.44 s of the
+#     command (2026-11-29). With the window, nothing is judged before 1.0 s.
 #   reverse_grace_s: room for the ESC's reverse sequence; not measured.
 #   min_command_mps: 0.08 is the slowest command known to move the car.
 #   covariance_warn: logged only; it reads 0 while the pose is frozen.
