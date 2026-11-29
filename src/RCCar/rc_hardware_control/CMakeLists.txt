@@ -51,6 +51,7 @@ if(BUILD_TESTING)
   # The car-like behaviour tree: reverse and pause only, three Recoveries.
   ament_add_pytest_test(test_behavior_tree test/test_behavior_tree.py)
   ament_add_pytest_test(test_perception_watchdog_policy test/test_perception_watchdog_policy.py)
+  ament_add_pytest_test(test_pose_monitor test/test_pose_monitor.py)
   ament_add_pytest_test(test_supervised_process test/test_supervised_process.py)
   ament_add_pytest_test(test_perception_watchdog_node test/test_perception_watchdog_node.py TIMEOUT 120)
   ament_add_pytest_test(test_goal_relay_policy test/test_goal_relay_policy.py)

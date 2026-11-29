@@ -69,7 +69,7 @@ The only publisher the Steering controller listens to. Merges the teleop source,
 _Avoid_: Twist mux, cmd_vel mux, arbiter, deadman node
 
 **Perception watchdog**:
-The owner of the Perception bring-up in the full launch. Runs it as a child process, holds the car through the Velocity mux while depth, visual SLAM odometry or the occupancy grid is stale, and when a stream stalls or the bring-up exits it cancels the Goal and restarts the bring-up, resetting the camera if the last start never came up. Publishes starting, healthy, stale, restarting, and down on a status topic.
+The owner of the Perception bring-up in the full launch. Runs it as a child process, holds the car through the Velocity mux while depth, visual SLAM odometry or the occupancy grid is stale, and when a stream stalls or the bring-up exits it cancels the Goal and restarts the bring-up, resetting the camera if the last start never came up. Also judges visual SLAM's pose: a jump cancels the Goal and restarts the bring-up; Nav2 driving without the pose moving cancels the Goal and latches the hold until an operator resets it. Publishes starting, healthy, stale, latched, restarting, and down on a status topic.
 _Avoid_: Camera watchdog, supervisor, heartbeat, perception monitor
 
 **Hardware interface**:

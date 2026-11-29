@@ -13,7 +13,7 @@
 #                       healthy; the velocity mux's hold source, which outranks
 #                       Nav2 and yields to teleop (config/velocity_mux.yaml)
 #   /perception/status  '<state>: <reason>' on every change, latched. States:
-#                       starting, healthy, stale, restarting, down
+#                       starting, healthy, stale, latched, restarting, down
 #
 # Streams: silence longer than timeout_s is stale and holds the car.
 #   depth 0.5 s: the driver publishes depth camera_info with every frame at
@@ -53,6 +53,20 @@
 #   errors (-71) on the depth interfaces until the camera was replugged.
 #   The first start and a restart after a healthy run do not reset. Empty: never.
 #
+# Pose (#25; rc_hardware_control/pose_monitor.py): visual SLAM's vo_state said
+#   'tracking' through a covered camera that moved the pose 20 m (2026-11-29).
+#   max_speed_mps 1.5: a faster step between poses cancels the Goal and restarts
+#     perception. Drives at the 0.115 m/s cap peak at 0.65 m/s. Raise it with
+#     the cap (#8). Carrying the car trips it.
+#   min_motion_m over motion_window_s: Nav2 drives and the pose does not move.
+#     Cancels the Goal and latches a hold until reset_service is called. Nothing
+#     measures the wheels, so a wedged car trips it too, before Nav2's
+#     progress checker (15 s) can start a Recovery. min_motion_m 0 turns it off.
+#   forward_grace_s: good drives moved 2 cm within 0.27 s of the command.
+#   reverse_grace_s: room for the ESC's reverse sequence; not measured.
+#   min_command_mps: 0.08 is the slowest command known to move the car.
+#   covariance_warn: logged only; it reads 0 while the pose is frozen.
+#
 # cancel_actions: Nav2 actions whose Goals are cancelled when perception is
 #   lost (a restart or an unexpected exit): visual SLAM restarts the odom frame
 #   at the origin, so a Goal in odom would then point somewhere else.
@@ -68,6 +82,18 @@ perception_watchdog:
     restart_delay_s: 3.0
     stop_timeout_s: 10.0
     cancel_actions: [/navigate_to_pose]
+    reset_service: /perception/reset
+    command_topic: /cmd_vel_mux
+    nav_topic: /cmd_vel
+    odometry_topic: /visual_slam/tracking/odometry
+    covariance_warn: 0.1
+    pose:
+      max_speed_mps: 1.5
+      min_motion_m: 0.02
+      motion_window_s: 0.5
+      forward_grace_s: 0.5
+      reverse_grace_s: 1.5
+      min_command_mps: 0.07
     streams: [depth, odometry, occupancy_grid]
     depth:
       topic: /depth/camera_info

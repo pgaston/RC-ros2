@@ -202,3 +202,57 @@ def test_unknown_stream_is_rejected(dog):
 def test_inconsistent_configuration_is_rejected(streams, timing):
     with pytest.raises(ValueError):
         WatchdogPolicy(streams, timing)
+
+
+def test_a_pose_jump_holds_cancels_and_restarts_perception(dog):
+    healthy_at(dog, 10.0)
+    dog.decide(now=10.1)
+    dog.jumped('pose jumped 1.65 m')
+    d = dog.decide(now=10.15)
+    assert d.hold and d.stop and d.cancel_goals
+    assert d.status == 'restarting: pose jumped 1.65 m'
+    again = dog.decide(now=10.2)
+    assert again.hold and not again.stop and not again.cancel_goals
+
+
+def test_a_pose_jump_before_perception_came_up_is_ignored(dog):
+    dog.started(now=0.0)
+    dog.jumped('pose jumped')
+    dog.heard('depth', now=1.0)
+    dog.heard('grid', now=1.0)
+    assert dog.decide(now=1.1).status == 'healthy'
+
+
+def test_a_jump_still_restarts_when_a_stream_has_gone_stale(dog):
+    healthy_at(dog, 10.0)
+    dog.decide(now=10.1)
+    dog.jumped('pose jumped')
+    assert dog.decide(now=11.0).stop
+
+
+def test_no_motion_cancels_once_and_stays_held_until_reset(dog):
+    healthy_at(dog, 10.0)
+    dog.decide(now=10.1)
+    dog.latch('no motion')
+    d = dog.decide(now=10.2)
+    assert d.hold and d.cancel_goals and not d.stop
+    assert d.status.startswith('latched: no motion')
+    for now in (10.3, 10.4):
+        d = dog.decide(now=now)
+        assert d.hold and not d.cancel_goals
+    assert dog.reset()
+    assert dog.decide(now=10.45) == (False, False, False, False, False, 'healthy')
+    assert not dog.reset()
+
+
+def test_a_perception_restart_does_not_release_the_latch(dog):
+    healthy_at(dog, 10.0)
+    dog.decide(now=10.1)
+    dog.latch('no motion')
+    dog.decide(now=10.2)
+    dog.exited(now=11.0, returncode=1)
+    dog.started(now=15.0)
+    dog.heard('depth', now=16.0)
+    dog.heard('grid', now=16.0)
+    d = dog.decide(now=16.1)
+    assert d.hold and d.status.startswith('latched')
