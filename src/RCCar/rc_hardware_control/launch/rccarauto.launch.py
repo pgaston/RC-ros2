@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-import time
-
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, GroupAction, IncludeLaunchDescription, TimerAction, RegisterEventHandler
+from launch.actions import GroupAction, IncludeLaunchDescription, TimerAction, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import PathJoinSubstitution, Command
@@ -165,6 +163,7 @@ def generate_launch_description():
                             '/cmd_vel_hold',     # the perception watchdog's hold
                             '/perception/status',
                             '/goal_relay/status',
+                            '/session_bag/status',
                             '/goal_relay/cancel',   # the stop button (Publish panel, std_msgs/String)
                             '/goal_pose',
                             '/clicked_point',
@@ -231,7 +230,7 @@ def generate_launch_description():
     # The floor test of 2026-11-25 needed one after the fact twice: odometry
     # froze at speed and Nav2 drove on (#25), and /visual_slam/status had not
     # been kept, so whether tracking was lost could not be told.
-    # Small topics only (a few MB an hour). No images. No /tf: a reliable
+    # Small topics only (about 85 MB an hour, measured 2026-11-29). No images. No /tf: a reliable
     # /tf reader made both /tf writers resend at ~5000 samples a second
     # (#17); odometry carries the pose. Ctrl-C closes the bag cleanly.
     SESSION_BAG_TOPICS = [
@@ -249,13 +248,20 @@ def generate_launch_description():
         '/goal_relay/status',
         '/plan',
     ]
-    session_bag = '~/.ros/bags/session_' + time.strftime('%Y%m%d-%H%M%S')
-    session_bag_recorder = ExecuteProcess(
+    # session_bag.py runs the recorder, restarts it into a new bag if it dies,
+    # and says so on /session_bag/status.
+    session_bag_node = Node(
+        package='rc_hardware_control',
+        executable='session_bag.py',
         name='session_bag',
-        cmd=['bash', '-c',
-             f'mkdir -p ~/.ros/bags && exec ros2 bag record -o {session_bag} '
-             + ' '.join(SESSION_BAG_TOPICS)],
-        output='log',
+        output='screen',
+        parameters=[{
+            'topics': SESSION_BAG_TOPICS,
+            'output_dir': '~/.ros/bags',
+            'storage_config': PathJoinSubstitution([
+                FindPackageShare('rc_hardware_control'), 'config', 'session_bag_mcap.yaml'
+            ]),
+        }],
     )
 
     # 7. Navigation2 (Nav2)
@@ -332,7 +338,7 @@ def generate_launch_description():
         camera_preview_node,
         perception_watchdog_node,
         soak_recorder_node,
-        session_bag_recorder,
+        session_bag_node,
 
         # Start Nav2 after the perception container (up at 4 s) so TFs are ready
         TimerAction(
