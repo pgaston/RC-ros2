@@ -26,6 +26,7 @@ from std_msgs.msg import String  # noqa: E402
 from std_srvs.srv import Trigger  # noqa: E402
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster  # noqa: E402
 
+from rc_car_interfaces.srv import SendGoal  # noqa: E402
 from rc_hardware_control.goal_relay_policy import quaternion_of_yaw, yaw_of  # noqa: E402
 
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -47,6 +48,7 @@ class FakeNav2:
 
     def __init__(self, node):
         self.accept = True
+        self.answer_delay_s = 0.0
         self.goals = []        # NavigateToPose.Goal, in the order they arrived
         self.cancelled = []    # indexes of goals cancelled by the client
         self._commands = {}    # goal index -> (handle method, recoveries)
@@ -70,6 +72,7 @@ class FakeNav2:
 
     def _on_goal(self, request):
         self.goals.append(request)
+        time.sleep(self.answer_delay_s)
         return GoalResponse.ACCEPT if self.accept else GoalResponse.REJECT
 
     def _execute(self, handle):
@@ -113,6 +116,7 @@ class Harness:
         self.points = self.node.create_publisher(PointStamped, '/clicked_point', 10)
         self.poses = self.node.create_publisher(PoseStamped, '/goal_pose', 10)
         self.cancels = self.node.create_publisher(String, '/goal_relay/cancel', 10)
+        self.go_client = self.node.create_client(SendGoal, '/goal_relay/go')
         self.stop_client = self.node.create_client(Trigger, '/goal_relay/stop')
         self._tf = StaticTransformBroadcaster(self.node)
         self._tf_dynamic = TransformBroadcaster(self.node)
@@ -178,6 +182,14 @@ class Harness:
         q = msg.pose.orientation
         q.x, q.y, q.z, q.w = quaternion_of_yaw(yaw)
         self.poses.publish(msg)
+
+    def go(self, x, y, frame='odom'):
+        """Call the go service; its future."""
+        assert self.go_client.wait_for_service(timeout_sec=5.0)
+        request = SendGoal.Request()
+        request.goal.header.frame_id = frame
+        request.goal.pose.position.x, request.goal.pose.position.y = x, y
+        return self.go_client.call_async(request)
 
     def cancel(self):
         self.cancels.publish(String(data='stop'))
@@ -445,3 +457,133 @@ def test_the_stop_service_with_no_goal_succeeds_and_says_so(harness, relay):
         True, 'no Goal of ours was running; cancelled any other')
     time.sleep(0.3)
     assert harness.statuses == []
+
+
+def answer(future, timeout_s=5.0):
+    wait_until(future.done, timeout_s, 'the go service to answer')
+    return future.result().accepted, future.result().message
+
+
+def test_go_is_answered_accepted_once_nav2_took_the_goal(harness, relay):
+    harness.ready(1.0, 1.0, 0.0)
+    expected = 'accepted: going to (4.00, 5.00) in odom, heading 53 deg'
+    assert answer(harness.go(4.0, 5.0)) == (True, expected)
+    assert harness.wait_for_statuses(1) == [expected]
+    assert yaw_of_pose(only_goal(harness)) == pytest.approx(math.atan2(4.0, 3.0))
+
+
+def test_go_in_the_robot_frame_is_relative_to_the_car(harness, relay):
+    harness.ready(1.0, 1.0, math.pi / 2)
+    accepted, message = answer(harness.go(1.2, 0.0, frame='base_footprint'))
+    assert accepted and message.startswith('accepted: going to (1.00, 2.20) in odom')
+
+
+@pytest.mark.parametrize('status', ['stale: depth', 'latched: no motion'])
+def test_go_is_answered_with_why_it_was_rejected(harness, relay, status):
+    harness.ready()
+    harness.perception(status)
+    time.sleep(0.5)
+    assert answer(harness.go(3.0, 0.0)) == (False, f'rejected: perception {status}')
+    assert_no_goal_sent(harness)
+
+
+def test_go_in_an_unknown_frame_is_answered(harness, relay):
+    harness.ready()
+    accepted, message = answer(harness.go(1.0, 0.0, frame='nowhere'))
+    assert not accepted and message.startswith('rejected: cannot transform the Goal from nowhere')
+
+
+def test_go_is_answered_when_nav2_refuses(harness, relay):
+    harness.ready()
+    harness.nav.accept = False
+    assert answer(harness.go(3.0, 0.0)) == (False, 'rejected: navigate_to_pose refused the Goal')
+
+
+def test_a_second_go_preempts_the_first_and_both_are_answered(harness, relay):
+    harness.ready()
+    assert answer(harness.go(3.0, 0.0))[0]
+    assert answer(harness.go(0.0, 3.0))[0]
+    assert harness.wait_for_statuses(3)[1] == 'aborted: preempted by a new Goal'
+    wait_until(lambda: harness.nav.cancelled == [0], 5.0, 'the first goal to be cancelled')
+
+
+def test_a_go_preempted_before_nav2_answered_is_answered_aborted(harness, relay):
+    harness.ready()
+    harness.nav.answer_delay_s = 1.0
+    first = harness.go(3.0, 0.0)
+    wait_until(lambda: harness.nav.goals, 5.0, 'the first goal at Nav2')
+    second = harness.go(0.0, 3.0)
+    assert answer(first) == (False, 'aborted: preempted by a new Goal')
+    assert answer(second)[0]
+
+
+def test_a_go_stopped_before_nav2_answered_is_answered_and_cancelled(harness, relay):
+    harness.ready()
+    harness.nav.answer_delay_s = 1.0
+    future = harness.go(3.0, 0.0)
+    wait_until(lambda: harness.nav.goals, 5.0, 'the goal at Nav2')
+    harness.stop()   # the relay still answers while a go is waiting
+    assert answer(future) == (False, 'aborted: cancelled by the operator')
+    wait_until(lambda: harness.nav.cancelled == [0], 5.0, 'the late acceptance to be cancelled')
+
+
+def test_a_goal_nav2_never_answers_in_time_is_given_up_and_cancelled(harness, relay):
+    harness.ready()
+    harness.nav.answer_delay_s = 7.0
+    assert answer(harness.go(3.0, 0.0), 8.0) == (
+        False, 'aborted: navigate_to_pose did not answer in 5 s')
+    wait_until(lambda: harness.nav.cancelled == [0], 8.0, 'the late acceptance to be cancelled')
+    assert len(harness.statuses) == 1
+
+
+def send_goal(*args):
+    env = {**os.environ, 'PYTHONPATH': f"{PACKAGE_ROOT}{os.pathsep}{os.environ.get('PYTHONPATH', '')}"}
+    r = subprocess.run([sys.executable, str(PACKAGE_ROOT / 'scripts' / 'send_goal.py'), *args],
+                       env=env, capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stdout.strip()
+
+
+def test_send_goal_prints_the_answer_every_time(harness, relay):
+    # Each run is a fresh process: the one-shot publisher that lost Goals (#30).
+    harness.ready()
+    for i in range(10):
+        code, text = send_goal('1.2')
+        assert (code, text[:8]) == (0, 'accepted'), (i, code, text)
+    assert len(harness.nav.goals) == 10
+
+
+def test_send_goal_exits_1_with_the_reason_when_rejected(harness, relay):
+    harness.ready()
+    harness.perception('latched: no motion')
+    time.sleep(0.5)
+    assert send_goal('1.2') == (1, 'rejected: perception latched: no motion')
+
+
+@pytest.mark.parametrize('args, where', [
+    (['-1.2', '0.3'], '(0.80, 1.30)'),
+    (['-1.2', '0.3', '--frame', 'odom'], '(-1.20, 0.30)'),
+])
+def test_send_goal_is_relative_to_the_car_unless_told_otherwise(harness, relay, args, where):
+    harness.ready(2.0, 1.0, 0.0)
+    code, text = send_goal(*args)
+    assert code == 0 and where in text, text
+
+
+def test_send_goal_without_a_relay_says_nothing_was_sent(harness):
+    code, text = send_goal('1.2', '--find-timeout', '1')
+    assert code == 2 and text.startswith('not sent')
+
+
+@pytest.mark.parametrize('x', ['nan', 'inf', 'abc'])
+def test_send_goal_refuses_what_is_not_a_distance(x):
+    assert send_goal(x) == (2, '')   # refused by the arguments, before looking for a relay
+
+
+@pytest.mark.parametrize('x', [math.nan, math.inf])
+def test_a_goal_that_is_not_finite_is_rejected_and_not_sent(harness, relay, x):
+    harness.ready()
+    expected = 'rejected: the Goal is not a finite position'
+    assert answer(harness.go(x, 0.0)) == (False, expected)
+    harness.click(x, 0.0)
+    assert harness.wait_for_statuses(2) == [expected, expected]
+    assert_no_goal_sent(harness)

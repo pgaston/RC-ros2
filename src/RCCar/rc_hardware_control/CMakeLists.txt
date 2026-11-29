@@ -31,6 +31,7 @@ install(
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
     scripts/perception_watchdog.py
+    scripts/send_goal.py
     scripts/session_bag.py
     scripts/soak_recorder.py
     scripts/test_bicycle.py

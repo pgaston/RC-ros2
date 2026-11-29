@@ -121,9 +121,12 @@ ros2 launch rc_hardware_control rccarauto.launch.py
 # fallback over ssh (hold the key; a single press stops after 1 s):
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd_vel_teleop
 
-# send the car somewhere: click a point in Foxglove (it publishes /clicked_point), or
+# send the car somewhere: 1.2 m ahead (drives the car; prints accepted, or why not)
+ros2 run rc_hardware_control send_goal.py 1.2
+# or click a point in Foxglove (it publishes /clicked_point), or
 ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: odom}, pose: {position: {x: 2.0, y: 0.0}}}"
 # what happened: accepted, then arrived, stuck, aborted or rejected, each with a reason.
+# A Goal published once on a topic can be lost with no status (issue #30); send_goal.py always answers.
 # Goals are rejected until visual SLAM, the occupancy grid and /perception/status are ready.
 ros2 topic echo /goal_relay/status
 
@@ -137,7 +140,7 @@ ros2 topic topic echo /visual_slam/status --once
 foxglove - 3D nvblox_node/mesh (bench only), image - /camera_preview/image/compressed
 
 6. rebuild as needed
-colcon build --packages-select rc_hardware_control  --symlink-install
+colcon build --packages-select rc_car_interfaces rc_hardware_control  --symlink-install
 source install/setup.bash
 
 
@@ -283,7 +286,7 @@ sudo udevadm trigger
 
 usbreset
 # Build Visual SLAM package 
-colcon build --packages-select rc_hardware_control  --symlink-install
+colcon build --packages-select rc_car_interfaces rc_hardware_control  --symlink-install
 source install/setup.bash
 
 ros2 launch rc_hardware_control perception_only.launch.py
