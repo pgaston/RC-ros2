@@ -222,6 +222,9 @@ nmcli radio wifi
 # In the full launch the perception watchdog recovers on its own: it holds the car while
 # depth, visual SLAM odometry or the occupancy grid is stale, and restarts the perception
 # bring-up after 5 s of silence or when it exits (issue #14). Watch /perception/status.
+# It also cancels the Goal and holds when the pose jumps (perception restarts) or Nav2 drives
+# without the pose moving ('latched', issue #25). Check the car, then release the latch:
+#   ros2 service call /perception/reset std_srvs/srv/Trigger
 # A running camera node does not recover from a re-enumeration by itself (4.51.1 or
 # 4.56.4); only a new start finds the camera. perception_only.launch.py has no watchdog.
 # The container bind-mounts /dev live (docker/.isaac_ros_dev-dockerargs), so a camera that

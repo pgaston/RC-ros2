@@ -24,6 +24,7 @@ def main():
     parser.add_argument('--runs-file', required=True)
     parser.add_argument('--stall-after', type=float)
     parser.add_argument('--silent-runs', type=int, default=0)
+    parser.add_argument('--jump-after', type=float)   # first run only: the pose steps 5 m
     args, ros_args = parser.parse_known_args()
 
     runs = pathlib.Path(args.runs_file)
@@ -46,7 +47,11 @@ def main():
     while True:
         if not silent and not (stalls and time.monotonic() - began >= args.stall_after):
             depth.publish(CameraInfo())
-            odometry.publish(Odometry())
+            msg = Odometry()
+            msg.header.stamp = node.get_clock().now().to_msg()
+            if run_index == 0 and args.jump_after is not None and time.monotonic() - began >= args.jump_after:
+                msg.pose.pose.position.x = 5.0
+            odometry.publish(msg)
             if tick % 6 == 0:
                 grid.publish(OccupancyGrid())
         tick += 1

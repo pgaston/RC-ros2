@@ -1,0 +1,2 @@
+# Small test fixtures: in git itself, so the tests run in a clone without LFS.
+*.csv !filter !diff !merge text

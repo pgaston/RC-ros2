@@ -31,6 +31,7 @@ install(
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
     scripts/perception_watchdog.py
+    scripts/session_bag.py
     scripts/soak_recorder.py
     scripts/test_bicycle.py
     scripts/tracking_recorder.py
@@ -50,6 +51,7 @@ if(BUILD_TESTING)
   # The car-like behaviour tree: reverse and pause only, three Recoveries.
   ament_add_pytest_test(test_behavior_tree test/test_behavior_tree.py)
   ament_add_pytest_test(test_perception_watchdog_policy test/test_perception_watchdog_policy.py)
+  ament_add_pytest_test(test_pose_monitor test/test_pose_monitor.py)
   ament_add_pytest_test(test_supervised_process test/test_supervised_process.py)
   ament_add_pytest_test(test_perception_watchdog_node test/test_perception_watchdog_node.py TIMEOUT 120)
   ament_add_pytest_test(test_goal_relay_policy test/test_goal_relay_policy.py)
@@ -59,6 +61,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_jetson_health test/test_jetson_health.py)
   ament_add_pytest_test(test_camera_preview test/test_camera_preview.py)
   ament_add_pytest_test(test_camera_preview_node test/test_camera_preview_node.py TIMEOUT 120)
+  ament_add_pytest_test(test_session_bag_node test/test_session_bag_node.py TIMEOUT 120)
   ament_add_pytest_test(test_full_launch test/test_full_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()

@@ -1,0 +1,4 @@
+# MCAP writer options for the session bag (scripts/session_bag.py).
+# No chunks: messages reach the file as they come. A chunk of topics this small
+# would hold minutes of a drive in memory, lost if the recorder is killed.
+noChunking: true

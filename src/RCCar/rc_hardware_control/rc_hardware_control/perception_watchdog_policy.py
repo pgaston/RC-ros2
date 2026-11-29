@@ -9,6 +9,10 @@ start, gets the bring-up stopped and started again. Losing perception, by that
 stop or by an unexpected exit, cancels the Goal: visual SLAM restarts its odom
 frame at the origin, where the Goal no longer means anything.
 
+A pose that jumped restarts perception too, and a car that is driven without
+its pose moving is latched: held until reset() (#25). A pose that looks calm
+again afterwards is not evidence it is right, so neither is released by itself.
+
 A start that follows a start which never became healthy resets the camera. On
 the bench (2026-09-14) a camera left wedged by a USB reset failed every plain
 restart with USB protocol errors on its depth interfaces; a restart alone does
@@ -68,6 +72,8 @@ class WatchdogPolicy:
         self._cancel_pending = False
         self._came_up = False        # this start has been healthy
         self._last_start_failed = False
+        self._jump: Optional[str] = None       # a pose jump not acted on yet
+        self._latched: Optional[str] = None    # held until reset()
 
     @property
     def streams(self) -> Tuple[Stream, ...]:
@@ -78,6 +84,7 @@ class WatchdogPolicy:
         self._started_at = now
         self._stopping = False
         self._came_up = False
+        self._jump = None
         self._heard.clear()
 
     def exited(self, now: float, returncode: Optional[int]) -> None:
@@ -101,7 +108,34 @@ class WatchdogPolicy:
         if self._started_at is not None and not self._stopping:
             self._heard[stream] = now
 
+    @property
+    def judging_pose(self) -> bool:
+        """Perception has come up and is not being stopped: the pose should make sense."""
+        return self._started_at is not None and self._came_up and not self._stopping
+
+    def jumped(self, reason: str) -> None:
+        """The pose jumped: restart perception. Ignored until it has come up."""
+        if self.judging_pose and self._jump is None:
+            self._jump = reason
+
+    def latch(self, reason: str) -> None:
+        """Driven without the pose moving: cancel the Goal and hold until reset()."""
+        if self.judging_pose and self._latched is None:
+            self._latched = reason
+            self._cancel_pending = True
+
+    def reset(self) -> bool:
+        """The operator releases the latch. False if it was not latched."""
+        was, self._latched = self._latched, None
+        return was is not None
+
     def decide(self, now: float) -> Decision:
+        d = self._decide(now)
+        if self._latched is not None and d.status == 'healthy':
+            return d._replace(hold=True, status=f'latched: {self._latched}; call the reset service')
+        return d
+
+    def _decide(self, now: float) -> Decision:
         cancel, self._cancel_pending = self._cancel_pending, False
 
         if self._started_at is None:
@@ -115,7 +149,8 @@ class WatchdogPolicy:
         if self._stopping:
             return Decision(True, False, False, False, cancel, f'restarting: {self._down_reason}')
 
-        stale, waiting, restart_reason = [], [], None
+        stale, waiting, restart_reason = [], [], self._jump
+        self._jump = None
         for s in self._streams:
             last = self._heard.get(s.name)
             if last is None:

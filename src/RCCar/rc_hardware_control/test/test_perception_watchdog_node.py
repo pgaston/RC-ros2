@@ -5,7 +5,9 @@ is held exactly while perception is not healthy, that Goals are cancelled once
 on the restart, and that nothing is left running after the watchdog exits.
 A second test has a bring-up that never comes up on its first run and asserts
 that the next start carries the camera reset argument.
-Needs rclpy (the Isaac image); about 40 s.
+Two more cover the pose (#25): a jump restarts perception, and driving without
+motion latches a hold until the reset service.
+Needs rclpy (the Isaac image); about 60 s.
 """
 import os
 import pathlib
@@ -18,9 +20,10 @@ import pytest
 
 rclpy = pytest.importorskip('rclpy')
 from action_msgs.srv import CancelGoal  # noqa: E402
-from geometry_msgs.msg import Twist  # noqa: E402
+from geometry_msgs.msg import Twist, TwistStamped  # noqa: E402
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile  # noqa: E402
 from std_msgs.msg import String  # noqa: E402
+from std_srvs.srv import Trigger  # noqa: E402
 
 TEST_DIR = pathlib.Path(__file__).resolve().parent
 PACKAGE_ROOT = TEST_DIR.parent
@@ -153,3 +156,81 @@ def test_a_start_after_one_that_never_came_up_resets_the_camera(tmp_path, ros_en
     assert runs_file.read_text().splitlines() == ['run', 'run camera_reset:=true']
     leftovers = subprocess.run(['pgrep', '-f', str(runs_file)], capture_output=True, text=True)
     assert leftovers.stdout == '', leftovers.stdout
+
+
+def run_pose_test(tmp_path, ros_env, fake_args, body):
+    command = [sys.executable, str(FAKE), '--runs-file', str(tmp_path / 'runs'), *fake_args]
+    watchdog = subprocess.Popen([
+        sys.executable, str(WATCHDOG), '--ros-args', '-p', f'command:={ros_list(command)}',
+        '-p', 'restart_delay_s:=1.0', '-p', 'stop_timeout_s:=1.0'], env=ros_env)
+    rclpy.init()
+    node = rclpy.create_node('watchdog_pose_test')
+    seen = {'statuses': [], 'holds': [], 'cancels': []}
+    node.create_subscription(
+        String, '/perception/status', lambda m: seen['statuses'].append(m.data),
+        QoSProfile(depth=10, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+    node.create_subscription(Twist, '/cmd_vel_hold', lambda m: seen['holds'].append(time.monotonic()), 50)
+
+    def on_cancel(request, response):
+        seen['cancels'].append(time.monotonic())
+        return response
+    node.create_service(CancelGoal, '/navigate_to_pose/_action/cancel_goal', on_cancel)
+
+    def wait(predicate, what, timeout_s=25.0, each=lambda: None):
+        end = time.monotonic() + timeout_s
+        while time.monotonic() < end:
+            each()
+            rclpy.spin_once(node, timeout_sec=0.05)
+            if predicate():
+                return
+        raise AssertionError(f"timed out waiting for {what}; {seen['statuses']}")
+
+    try:
+        body(node, seen, wait)
+    finally:
+        watchdog.send_signal(signal.SIGINT)
+        try:
+            watchdog.wait(timeout=15)
+        finally:
+            if watchdog.poll() is None:
+                watchdog.kill()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+def test_a_pose_jump_restarts_perception_and_cancels_the_goal(tmp_path, ros_env):
+    def body(node, seen, wait):
+        statuses = seen['statuses']
+        wait(lambda: any(s.startswith('restarting: pose jumped') for s in statuses), 'the jump')
+        wait(lambda: statuses.count('healthy') == 2, 'perception to come back')
+        assert len(seen['cancels']) == 1
+    run_pose_test(tmp_path, ros_env, ['--jump-after', '6'], body)
+    assert (tmp_path / 'runs').read_text().splitlines() == ['run', 'run']
+
+
+def test_driving_without_motion_is_latched_until_the_reset_service(tmp_path, ros_env):
+    def body(node, seen, wait):
+        statuses = seen['statuses']
+        mux = node.create_publisher(TwistStamped, '/cmd_vel_mux', 10)
+        nav = node.create_publisher(Twist, '/cmd_vel', 10)
+        reset = node.create_client(Trigger, '/perception/reset')
+        stamped, twist = TwistStamped(), Twist()
+        stamped.twist.linear.x = twist.linear.x = 0.115
+
+        def drive():
+            mux.publish(stamped)
+            nav.publish(twist)
+        wait(lambda: 'healthy' in statuses, 'healthy')
+        wait(lambda: any(s.startswith('latched: no motion') for s in statuses), 'the latch', 10.0, drive)
+        before = len(seen['holds'])
+        end = time.monotonic() + 1.5   # the command is gone; still held
+        wait(lambda: time.monotonic() > end, 'a pause', 5.0)
+        assert statuses[-1].startswith('latched')
+        assert len(seen['holds']) - before > 15
+        assert len(seen['cancels']) == 1
+        assert reset.wait_for_service(timeout_sec=5.0)
+        future = reset.call_async(Trigger.Request())
+        wait(future.done, 'the reset')
+        assert future.result().success
+        wait(lambda: statuses[-1] == 'healthy', 'healthy after the reset')
+    run_pose_test(tmp_path, ros_env, [], body)
