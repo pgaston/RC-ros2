@@ -123,6 +123,8 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd
 
 # send the car somewhere: 1.2 m ahead (drives the car; prints accepted, or why not)
 ros2 run rc_hardware_control send_goal.py 1.2
+# several in a row, each after the one before arrived (Ctrl+C stops the car); --dry-run only checks
+ros2 run rc_hardware_control send_route.py 1.5 0  3 0.5
 # or click a point in Foxglove (it publishes /clicked_point), or
 ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: odom}, pose: {position: {x: 2.0, y: 0.0}}}"
 # what happened: accepted, then arrived, stuck, aborted or rejected, each with a reason.

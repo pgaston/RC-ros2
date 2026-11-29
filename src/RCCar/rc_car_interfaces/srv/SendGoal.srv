@@ -1,6 +1,10 @@
 # Ask the goal relay to drive to a Goal. Only the position is used.
 # An empty frame_id means the relay's global frame (odom).
 geometry_msgs/PoseStamped goal
+# The id of the previous Goal of a route: refused unless that Goal arrived, with
+# no stop, perception loss or other Goal since. Empty: no such condition.
+string after
 ---
 bool accepted     # Nav2 took the Goal; how it ends is on /goal_relay/status
 string message    # '<value>: <reason>', as on /goal_relay/status
+string id         # of the accepted Goal, for `after`; empty when not accepted
