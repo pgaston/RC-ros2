@@ -192,7 +192,8 @@ rs-enumerate-devices -v
 #     HostName 192.168.86.40
 #     Port 2222
 #     User pg
-# Foxglove: foxglove_bridge listens on 0.0.0.0:8765, no auth. The full launch sets both;
+# Foxglove: off by default; the full launch runs it with foxglove:=true.
+# foxglove_bridge listens on 0.0.0.0:8765, no auth. The full launch sets both;
 # standalone, pass port:=8765 address:=0.0.0.0 (also the launch file's defaults).
 # The router forwards its port 8765 to 192.168.8.100:8765. The Jetson's firewall must
 # allow it once:  sudo ufw allow 8765/tcp
@@ -222,6 +223,21 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 #   the 2D grid, not the mesh or full-rate images. Quick check from any machine:
 #   npx wscat -c ws://192.168.86.40:9090  then send
 #   {"op":"call_service","service":"/rosapi/topics","args":{}}
+#   rosbridge passes no actions, so a Goal only goes through the Goal relay.
+# Vizanti, the iPad UI (#33). Once, on the host:  scripts/fetch_vizanti.sh
+#   then rebuild the image (it adds Flask; ./start_workspace.sh does it), and in the container:
+#   colcon build --packages-up-to vizanti_server vizanti_cpp rc_hardware_control --symlink-install
+#   The full launch starts it (ui:=false leaves it out, and it is skipped if Vizanti is not built).
+#   To restart only the UI: full launch with ui:=false, then ros2 launch rc_hardware_control ui.launch.py
+#   sudo ufw allow 5000/tcp   and forward 5000 (and 9090, with the same number) like 8765
+#   On the iPad: http://192.168.8.100:5000  (from Tomato: http://192.168.86.40:5000)
+#   From a laptop on Tomato, with no new open port: the VS Code Ports tab (5000 and 9090), or
+#     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.40
+#   then http://localhost:5000. The page always asks for 9090, so keep the numbers.
+#   Goal: touch the Goal icon, then tap the map. STOP cancels the Goal, and does not outrank a
+#   joystick being held. The layout is config/vizanti_layout.json; a browser that has opened the
+#   page before keeps its own copy (clear the site data to get the repo's).
+#   No password on 5000 or 9090: trusted networks only.
 # ROS traffic (DDS) never leaves the Jetson: the container's Fast DDS profile keeps UDP on
 # 127.0.0.1 and turns shared memory off (config/disable_shm.xml, ROS_LOCALHOST_ONLY=0; #17).
 # 192.168.8.100 is set on the Jetson itself (static, outside the router's .150+ pool),

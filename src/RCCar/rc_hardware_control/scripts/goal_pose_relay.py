@@ -9,7 +9,9 @@ occupancy grid has arrived, and the perception watchdog reports healthy. An
 admitted Goal is transformed into odom, faces along the bearing from the car
 (goal_relay_policy.goal_heading), and goes to navigate_to_pose. A new Goal
 replaces the current one: the current one is reported aborted and cancelled,
-then the new one is sent.
+then, once Nav2 has finished with it, the new one is sent. Sent sooner, the new
+one is lost: bt_navigator 1.1.20 ends a pending Goal along with a cancelled one.
+Sent without the cancel, reaching the old Goal is reported as arriving at the new.
 
 Go: a call to /goal_relay/go (rc_car_interfaces/SendGoal) asks for a Goal too,
 and is answered with what the status topic says: accepted once Nav2 has taken
@@ -139,6 +141,7 @@ class SentGoal:
     def __init__(self, x: float, y: float, heading: float, sent_at: float,
                  answer=None):
         self.x, self.y, self.heading, self.sent_at = x, y, heading, sent_at
+        self.dispatched_at = None   # when it went to Nav2; a Goal before it may have to end first
         self.handle = None      # set when Nav2 accepts it
         self.recoveries = 0     # Nav2's number_of_recoveries feedback, highest seen
         self.answer = answer    # Future of the go service's caller: (accepted, message)
@@ -178,7 +181,8 @@ class GoalRelay(Node):
         self._last_plan_at = None
         self.create_subscription(Path, plan_topic, self._on_plan, 10, raw=True)
 
-        self._current = None
+        self._current = None    # the latest Goal
+        self._in_nav2 = None    # the Goal Nav2 has been sent and has not finished with
         self.create_subscription(
             PoseStamped, pose_topic, lambda m: self._on_request(m.header.frame_id, m.pose.position), 10)
         self.create_subscription(
@@ -220,6 +224,10 @@ class GoalRelay(Node):
             return
         sent.finished = True   # cancelled if Nav2 accepts it after all
         self._report('aborted', f'{self._action} did not answer in {ANSWER_TIMEOUT_S:g} s', sent.answer)
+        if self._in_nav2 is not None and self._in_nav2 is not sent:
+            # The Goal before it never ended. Try once more to end it.
+            self._cancel_all.call_async(CancelGoal.Request())
+        self._in_nav2 = None   # so the next Goal does not wait for it too
 
     def _on_request(self, frame_id: str, point, answer=None):
         if not all(math.isfinite(v) for v in (point.x, point.y, point.z)):
@@ -252,19 +260,40 @@ class GoalRelay(Node):
                                yaw_of(r.rotation.x, r.rotation.y, r.rotation.z, r.rotation.w),
                                goal_x, goal_y)
 
+        self._preempt_current()
+        self._current = SentGoal(goal_x, goal_y, heading, time.monotonic(), answer)
+        if self._in_nav2 is None:
+            self._dispatch()
+        elif self._in_nav2.handle is not None:
+            # Also when it was stopped: a second cancel is harmless.
+            self._in_nav2.handle.cancel_goal_async()
+        # A Goal Nav2 has not answered yet is cancelled when the answer comes.
+
+    def _dispatch(self):
+        """Send the latest Goal to Nav2, which has none of ours running."""
+        sent = self._current
+        if sent is None or sent.finished or sent.dispatched_at is not None:
+            return
+        if self._perception_watched and self._perception_status != 'healthy':   # lost while waiting
+            sent.finished = True
+            self._report('rejected', f'perception {self._perception_status}', sent.answer)
+            return
         request = NavigateToPose.Goal()
         request.pose.header.frame_id = self._global_frame
         request.pose.header.stamp = self.get_clock().now().to_msg()
-        request.pose.pose.position.x = goal_x
-        request.pose.pose.position.y = goal_y
+        request.pose.pose.position.x = sent.x
+        request.pose.pose.position.y = sent.y
         q = request.pose.pose.orientation
-        q.x, q.y, q.z, q.w = quaternion_of_yaw(heading)
-
-        self._preempt_current()
-        sent = SentGoal(goal_x, goal_y, heading, time.monotonic(), answer)
-        self._current = sent
+        q.x, q.y, q.z, q.w = quaternion_of_yaw(sent.heading)
+        sent.dispatched_at = time.monotonic()
+        self._in_nav2 = sent
         future = self._client.send_goal_async(request, feedback_callback=self._on_feedback(sent))
         future.add_done_callback(self._on_response(sent))
+
+    def _nav2_done_with(self, sent: SentGoal):
+        if self._in_nav2 is sent:
+            self._in_nav2 = None
+            self._dispatch()
 
     def _in_global_frame(self, tf: tf2_ros.Buffer, frame: str, point):
         if frame == self._global_frame:
@@ -282,9 +311,6 @@ class GoalRelay(Node):
             return
         current.finished = True
         self._report('aborted', 'preempted by a new Goal', current.answer)
-        if current.handle is not None:
-            current.handle.cancel_goal_async()
-        # A Goal Nav2 has not answered yet is cancelled when the answer comes.
 
     def _on_stop_service(self, _request, response):
         response.success, response.message = self._stop()
@@ -318,29 +344,30 @@ class GoalRelay(Node):
     def _on_response(self, sent: SentGoal):
         def callback(future):
             handle = future.result()
-            if sent.finished:   # replaced before Nav2 answered
-                if handle.accepted:
-                    handle.cancel_goal_async()
-                return
             if not handle.accepted:
-                sent.finished = True
-                self._report('rejected', f'{self._action} refused the Goal', sent.answer)
+                if not sent.finished:
+                    sent.finished = True
+                    self._report('rejected', f'{self._action} refused the Goal', sent.answer)
+                self._nav2_done_with(sent)
                 return
             sent.handle = handle
-            self._report('accepted', f'going to ({sent.x:.2f}, {sent.y:.2f}) in {self._global_frame}, '
-                                     f'heading {math.degrees(sent.heading):.0f} deg', sent.answer)
+            if sent.finished:   # replaced or stopped before Nav2 answered
+                handle.cancel_goal_async()
+            else:
+                self._report('accepted', f'going to ({sent.x:.2f}, {sent.y:.2f}) in {self._global_frame}, '
+                                         f'heading {math.degrees(sent.heading):.0f} deg', sent.answer)
             handle.get_result_async().add_done_callback(self._on_result(sent))
         return callback
 
     def _on_result(self, sent: SentGoal):
         def callback(future):
-            if sent.finished:
-                return
-            sent.finished = True
-            plan_received = self._last_plan_at is not None and self._last_plan_at >= sent.sent_at
-            perception = self._perception_status if self._perception_watched else None
-            value, reason = outcome(future.result().status, sent.recoveries, plan_received, perception)
-            self._report(value, reason)
+            if not sent.finished:
+                sent.finished = True
+                plan_received = self._last_plan_at is not None and self._last_plan_at >= sent.dispatched_at
+                perception = self._perception_status if self._perception_watched else None
+                value, reason = outcome(future.result().status, sent.recoveries, plan_received, perception)
+                self._report(value, reason)
+            self._nav2_done_with(sent)
         return callback
 
     def _report(self, value: str, reason: str, answer=None):

@@ -3,3 +3,7 @@ repositories:
     type: git
     url: https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_common.git
     version: release-3.2
+  vizanti:
+    type: git
+    url: https://github.com/MoffKalast/vizanti.git
+    version: 9d73388fd1d299ac52038c85898741460e3e1573

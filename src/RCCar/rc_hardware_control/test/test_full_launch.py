@@ -58,6 +58,20 @@ def test_the_bridge_passes_the_preview_and_no_full_rate_image(nodes):
         assert not bridge_passes(bridge, full_rate), full_rate
 
 
+@pytest.mark.parametrize('argument, runs', [(None, False), ('false', False), ('true', True)])
+def test_foxglove_runs_only_when_asked_for(argument, runs):
+    description = load('rccarauto.launch.py').generate_launch_description()
+    context = LaunchContext()
+    if argument is not None:
+        context.launch_configurations['foxglove'] = argument
+    for entity in description.entities:
+        if getattr(entity, 'name', None) == 'foxglove':
+            entity.visit(context)   # applies the default, as ros2 launch does
+    (bridge,) = [e for e in description.entities
+                 if isinstance(e, Node) and e.node_executable == 'foxglove_bridge']
+    assert bridge.condition.evaluate(context) is runs
+
+
 def test_the_bridge_drops_messages_past_one_megabyte_queued(nodes):
     assert params_of(nodes['foxglove_bridge'])['send_buffer_limit'] == 1000000
 
@@ -134,7 +148,7 @@ def test_rosbridge_serves_browser_uis_beside_foxglove(nodes):
     bridge = params_of(nodes['rosbridge_websocket'])
     assert bridge['port'] == 9090 and bridge['address'] == '0.0.0.0'
     assert 'rosapi_node' in nodes
-    assert 'foxglove_bridge' in nodes
+    assert bridge.get('port') != params_of(nodes['foxglove_bridge'])['port']
 
 
 def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
@@ -153,3 +167,24 @@ def test_rosbridge_keeps_the_mesh_and_full_rate_images_off_the_link(nodes):
                       '/camera/infra1/image_rect_raw/compressed', '/depth/image_rect_raw',
                       '/emitter_off/infra1/image_rect_raw', '/cmd_vel', '/cmd_vel_mux'):
             assert not rosbridge_passes(nodes[node], 'topics_glob', topic), (node, topic)
+
+
+def test_rosbridge_lets_no_client_around_the_goal_relay(nodes):
+    # An unset or empty actions_glob lets a client send NavigateToPose itself.
+    bridge = nodes['rosbridge_websocket']
+    assert ast.literal_eval(params_of(bridge)['actions_glob'])
+    assert not rosbridge_passes(bridge, 'actions_glob', '/navigate_to_pose')
+
+
+def test_rosbridge_passes_vizanti_transforms_but_not_its_process_services(nodes):
+    bridge = nodes['rosbridge_websocket']
+    for topic in ('/vizanti/tf_consolidated', '/vizanti/tf_static_consolidated'):
+        assert rosbridge_passes(bridge, 'topics_glob', topic), topic
+    for service in ('/vizanti/node/kill', '/vizanti/node/start', '/vizanti/set_node_parameter'):
+        assert not rosbridge_passes(bridge, 'services_glob', service), service
+
+
+def test_a_slow_service_does_not_hold_up_teleop(nodes):
+    bridge = params_of(nodes['rosbridge_websocket'])
+    assert bridge['call_services_in_new_thread'] is True
+    assert bridge['default_call_service_timeout'] > 0.0

@@ -1,0 +1,142 @@
+{
+  "navbar": [
+    {
+      "type": "settings",
+      "id": "settings_default"
+    },
+    {
+      "type": "rosbridge",
+      "id": "rosbridge_default"
+    },
+    {
+      "type": "grid",
+      "id": "grid_default"
+    },
+    {
+      "type": "map",
+      "id": "map_grid"
+    },
+    {
+      "type": "path",
+      "id": "path_plan"
+    },
+    {
+      "type": "robotmodel",
+      "id": "robot"
+    },
+    {
+      "type": "simplegoal",
+      "id": "goal"
+    },
+    {
+      "type": "teleop",
+      "id": "teleop"
+    },
+    {
+      "type": "button",
+      "id": "stop"
+    },
+    {
+      "type": "inspector",
+      "id": "goal_status"
+    },
+    {
+      "type": "inspector",
+      "id": "perception_status"
+    },
+    {
+      "type": "compressedimage",
+      "id": "camera"
+    }
+  ],
+  "view": {
+    "center": {
+      "x": 0,
+      "y": 0
+    },
+    "scale": 50
+  },
+  "settings_default": {
+    "fixed_frame": "odom",
+    "background_color": "#1e2a36"
+  },
+  "map_grid": {
+    "topic": "/nvblox_node/static_occupancy_grid",
+    "opacity": "0.8",
+    "colour_scheme": 0,
+    "throttle": "250",
+    "use_timestamp": false
+  },
+  "path_plan": {
+    "topic": "/plan",
+    "color": "#54db67",
+    "throttle": "200",
+    "opacity": "1.0"
+  },
+  "robot": {
+    "frame": "base_footprint",
+    "sprite": "rccar",
+    "opacity": "1.0",
+    "length": "0.44",
+    "offset_x": "0",
+    "offset_y": "0",
+    "offset_yaw": "0"
+  },
+  "goal": {
+    "topic": "/goal_pose"
+  },
+  "teleop": {
+    "topic": "/cmd_vel_teleop",
+    "color": "#000000",
+    "opacity": "0.5",
+    "axis_horiz": "angular_z",
+    "axis_vert": "linear_x",
+    "vel_vert": 0.1,
+    "vel_horiz": 0.2,
+    "accel_vert": 12,
+    "accel_horiz": 12,
+    "invert_vert": false,
+    "invert_horiz": false,
+    "ackermann_emulation": true,
+    "instant_stop": true,
+    "keyboard_control": false,
+    "keybindings": {
+      "key_up": "w",
+      "key_left": "a",
+      "key_down": "s",
+      "key_right": "d"
+    },
+    "joy_offset_x": "80%",
+    "joy_offset_y": "80%",
+    "joy_locked": false,
+    "typedict": {
+      "/cmd_vel_teleop": "geometry_msgs/msg/Twist"
+    }
+  },
+  "stop": {
+    "topic": "/goal_relay/cancel",
+    "text": "STOP",
+    "typedict": {
+      "/goal_relay/cancel": "std_msgs/msg/String"
+    }
+  },
+  "goal_status": {
+    "topic": "/goal_relay/status",
+    "throttle": "200"
+  },
+  "perception_status": {
+    "topic": "/perception/status",
+    "throttle": "200"
+  },
+  "camera": {
+    "topic": "/camera_preview/image/compressed",
+    "opacity": "0.9",
+    "throttle": "200",
+    "width": "320",
+    "img_offset_x": "20%",
+    "img_offset_y": "75%",
+    "rotation": "0",
+    "last_natural_width": 424,
+    "last_natural_height": 240
+  }
+}

@@ -1,13 +1,31 @@
 #!/usr/bin/env python3
+from ament_index_python.packages import PackageNotFoundError, get_package_prefix
 from launch import LaunchDescription
-from launch.actions import GroupAction, IncludeLaunchDescription, TimerAction, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, LogInfo,
+                            OpaqueFunction, RegisterEventHandler, TimerAction)
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import PathJoinSubstitution, Command
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap
 from launch_ros.substitutions import FindPackagePrefix, FindPackageShare
 from launch_ros.parameter_descriptions import ParameterValue
 from nav2_common.launch import RewrittenYaml
+
+
+def ui_actions(context):
+    """The iPad UI (issue #33), unless ui:=false or Vizanti is not built here.
+    Looked up first: a missing package would otherwise end the whole launch."""
+    if LaunchConfiguration('ui').perform(context).lower() not in ('true', '1'):
+        return []
+    for package in ('vizanti_server', 'vizanti_cpp'):
+        try:
+            get_package_prefix(package)
+        except PackageNotFoundError:
+            return [LogInfo(msg=f'No iPad UI: {package} is not built (scripts/fetch_vizanti.sh).')]
+    return [IncludeLaunchDescription(PythonLaunchDescriptionSource(PathJoinSubstitution([
+        FindPackageShare('rc_hardware_control'), 'launch', 'ui.launch.py'])))]
+
 
 def generate_launch_description():
     """The full stack: URDF, ros2_control, perception, Foxglove, Nav2, goal relay."""
@@ -128,7 +146,10 @@ def generate_launch_description():
     # foxglove_bridge 3.2.4 can hang on Ctrl-C with a client connected, and
     # launch then waited on it for minutes without escalating (2026-11-25).
     # kill_after.sh passes the Ctrl-C on and SIGKILLs the bridge 3 s later.
+    # Off unless foxglove:=true: about a fifth of a core with a client connected,
+    # and the iPad UI does not need it.
     foxglove_bridge_node = Node(
+        condition=IfCondition(LaunchConfiguration('foxglove')),
         package='foxglove_bridge',
         executable='foxglove_bridge',
         name='foxglove_bridge',
@@ -191,20 +212,25 @@ def generate_launch_description():
     # nvblox mesh (~30 Mbit/s) and the full-rate images off the wifi link, as
     # the Foxglove whitelist does. rosbridge matches with fnmatch globs, and
     # takes each list as one string.
-    # /tf: rosbridge picks its reader's QoS from the publishers, and both /tf
-    # writers are reliable, so its /tf reader is reliable too. A reliable /tf
-    # reader that stalls caused #17. Watch CPU and packet rate with a client
-    # connected before trusting this on the car.
+    # /tf: rosbridge 2.0.4 reads it best effort, checked in a container
+    # 2026-11-30, so it cannot cause the resends of #17.
+    # services: rosbridge adds /rosapi/* to its own list whatever we pass. No
+    # /vizanti/*: Vizanti's service handler starts and kills processes, and its
+    # kill request goes through a shell. ui.launch.py does not run it either.
+    # actions: none, or a client could send NavigateToPose itself, around the
+    # Goal relay. A pattern that matches nothing, because rosbridge reads an
+    # empty list as "allow all" when advertising. Same for params (rosapi).
     rosbridge_globs = {
         'topics_glob': "['/tf', '/tf_static', '/plan', '/local_plan', '/goal_pose', "
-                       "'/clicked_point', '/initialpose', '/cmd_vel_teleop', "
+                       "'/clicked_point', '/cmd_vel_teleop', "
                        "'/goal_relay/*', '/perception/status', '/session_bag/status', "
                        "'/nvblox_node/static_occupancy_grid', '/local_costmap/costmap', "
                        "'/global_costmap/costmap', '/visual_slam/status', "
                        "'/visual_slam/tracking/odometry', '/camera_preview/image/compressed', "
-                       "'/robot_description', '/vizanti/*']",
-        'services_glob': "['/goal_relay/*', '/rosapi/*', '/vizanti/*']",
-        'params_glob': "['/vizanti*']",
+                       "'/robot_description', "
+                       "'/vizanti/tf_consolidated', '/vizanti/tf_static_consolidated']",
+        'services_glob': "['/goal_relay/*', '/rosapi/*']",
+        'params_glob': "['/none_allowed']",
     }
     kill_after = [PathJoinSubstitution([
         FindPackagePrefix('rc_hardware_control'), 'lib', 'rc_hardware_control', 'kill_after.sh'
@@ -217,6 +243,11 @@ def generate_launch_description():
         parameters=[{
             'address': '0.0.0.0',
             'port': 9090,
+            'actions_glob': "['/none_allowed']",
+            # Off the websocket's own thread and bounded: a slow service
+            # (/goal_relay/go waits up to 5 s for Nav2) must not hold up teleop.
+            'call_services_in_new_thread': True,
+            'default_call_service_timeout': 10.0,
             **rosbridge_globs,
         }],
     )
@@ -371,6 +402,11 @@ def generate_launch_description():
 
 
     return LaunchDescription([
+        DeclareLaunchArgument('ui', default_value='true',
+                              description='Serve the iPad UI (Vizanti) on port 5000'),
+        DeclareLaunchArgument('foxglove', default_value='false',
+                              description='Run foxglove_bridge on port 8765'),
+        OpaqueFunction(function=ui_actions),
         robot_state_publisher_node,
         control_node,
         joint_state_broadcaster_spawner,
