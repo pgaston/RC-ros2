@@ -89,6 +89,7 @@ RUN apt update && apt install -y \
     ros-humble-isaac-ros-nitros \
     ros-humble-foxglove-bridge \
     ros-humble-foxglove-msgs \
+    ros-humble-rosbridge-suite \
     ros-humble-isaac-ros-jetson-stats \
     ros-humble-image-transport-plugins \
     ros-humble-teleop-twist-keyboard \
