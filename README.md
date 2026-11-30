@@ -1,3 +1,10 @@
+cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
+./run_dev.sh -d ${ISAAC_ROS_WS}
+
+source ./source_dev.sh && source install/setup.bash 
+ros2 launch rc_hardware_control rccarauto.launch.py
+
+
 # to do's
 X test simple driving
 - mesh
@@ -114,6 +121,7 @@ source install/setup.bash
 ros2 launch rc_hardware_control perception_only.launch.py
 
 # everything
+source ./source_dev.sh && source install/setup.bash 
 ros2 launch rc_hardware_control rccarauto.launch.py
 
 # manual move: teleop always wins over Nav2 through the velocity mux
