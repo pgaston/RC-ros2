@@ -50,8 +50,10 @@ RUN groupadd -r realsense || true && \
 
 # Note: the number of "RUN" commands is limited 
 
-# May not be needed
-# some of this is only for the python webrtc - it may not be needed
+# Left over from the old python webrtc, unused, and uninstalled again at the end.
+# Don't delete these three lines on their own: that invalidates the cached
+# `apt upgrade` below and moves ~700 packages (Fast DDS, librealsense, the camera
+# driver, rosbridge...). Delete them, and the uninstall, at the next planned upgrade.
 RUN pip install pyopenssl --upgrade
 RUN pip install google-crc32c pyee pylibsrtp natsort 
 RUN pip install aiohttp[speedups] aiortc 
@@ -129,11 +131,14 @@ RUN pip install adafruit-circuitpython-motorkit \
     adafruit-blinka
 
 # Vizanti, the iPad UI (issue #33). Near the end, so adding it rebuilds little.
-RUN apt update && apt install -y python3-flask python3-waitress
+RUN apt update && apt install -y --no-install-recommends python3-flask python3-waitress
 
 # for  ip command - so stats can show local IP
 RUN apt install -y iproute2
 
 # don't want setuptools-scm - not sure why it is installed, but it causes problems
 RUN pip uninstall -y setuptools-scm
+
+# the old python webrtc (see the note above)
+RUN pip uninstall -y aiohttp aiortc aioice av pyopenssl pylibsrtp google-crc32c pyee natsort aiodns pycares
 
