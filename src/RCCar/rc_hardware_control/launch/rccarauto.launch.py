@@ -3,6 +3,7 @@ from ament_index_python.packages import PackageNotFoundError, get_package_prefix
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, LogInfo,
                             OpaqueFunction, RegisterEventHandler, TimerAction)
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
@@ -145,7 +146,10 @@ def generate_launch_description():
     # foxglove_bridge 3.2.4 can hang on Ctrl-C with a client connected, and
     # launch then waited on it for minutes without escalating (2026-11-25).
     # kill_after.sh passes the Ctrl-C on and SIGKILLs the bridge 3 s later.
+    # Off unless foxglove:=true: about a fifth of a core with a client connected,
+    # and the iPad UI does not need it.
     foxglove_bridge_node = Node(
+        condition=IfCondition(LaunchConfiguration('foxglove')),
         package='foxglove_bridge',
         executable='foxglove_bridge',
         name='foxglove_bridge',
@@ -400,6 +404,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('ui', default_value='true',
                               description='Serve the iPad UI (Vizanti) on port 5000'),
+        DeclareLaunchArgument('foxglove', default_value='false',
+                              description='Run foxglove_bridge on port 8765'),
         OpaqueFunction(function=ui_actions),
         robot_state_publisher_node,
         control_node,

@@ -192,7 +192,8 @@ rs-enumerate-devices -v
 #     HostName 192.168.86.40
 #     Port 2222
 #     User pg
-# Foxglove: foxglove_bridge listens on 0.0.0.0:8765, no auth. The full launch sets both;
+# Foxglove: off by default; the full launch runs it with foxglove:=true.
+# foxglove_bridge listens on 0.0.0.0:8765, no auth. The full launch sets both;
 # standalone, pass port:=8765 address:=0.0.0.0 (also the launch file's defaults).
 # The router forwards its port 8765 to 192.168.8.100:8765. The Jetson's firewall must
 # allow it once:  sudo ufw allow 8765/tcp
