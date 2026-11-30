@@ -19,10 +19,62 @@ index 0c00df9..b683c9a 100644
  
  	constructor(url) { 
 diff --git a/vizanti_server/public/templates/button/button_script.js b/vizanti_server/public/templates/button/button_script.js
-index 8e78697..fc84e73 100644
+index 8e78697..747dc42 100644
 --- a/vizanti_server/public/templates/button/button_script.js
 +++ b/vizanti_server/public/templates/button/button_script.js
-@@ -103,7 +103,15 @@ function sendMessage(){
+@@ -52,6 +52,30 @@ if(settings.hasOwnProperty("{uniqueID}")){
+ 	saveSettings();
+ }
+ 
++// RC car: STOP is a topic, not a service call. rosbridge fails service calls
++// that arrive together (a page load does that), and a publish needs no reply.
++// A browser that saved the old layout is moved over here.
++const CANCEL_TOPIC = "/goal_relay/cancel";
++if(topic == "/goal_relay/stop"){
++	topic = CANCEL_TOPIC;
++	saveSettings();
++}
++
++// Advertised from the start, so a press does not wait for discovery.
++let cancel_publisher = undefined;
++function advertiseCancel(){
++	if(topic != CANCEL_TOPIC || cancel_publisher !== undefined)
++		return;
++	cancel_publisher = new ROSLIB.Topic({
++		ros: rosbridge.ros,
++		name: CANCEL_TOPIC,
++		messageType: "std_msgs/msg/String",
++		queue_size: 10
++	});
++	cancel_publisher.advertise();
++}
++advertiseCancel();
++
+ function saveSettings(){
+ 	settings["{uniqueID}"] = {
+ 		topic: topic,
+@@ -70,7 +94,19 @@ function sendMessage(){
+ 		icondiv.classList.remove("button-press-effect");
+ 	}, 200);
+ 
+-	if(typedict[topic] == "std_msgs/msg/Bool" || typedict[topic] == "std_msgs/msg/Empty"){
++	if(topic == CANCEL_TOPIC){
++		if(!rosbridge.ros.isConnected){
++			status.setError("Not connected, STOP not sent.");
++			icon.src = icons["false"];
++			return;
++		}
++		advertiseCancel();
++		cancel_publisher.publish(new ROSLIB.Message({data: "STOP button"}));
++		status.setOK("STOP sent. The Goal status shows the result.");
++		icon.src = icons["true"];
++		setTimeout(() => { icon.src = icons["default"]; }, 500);
++	}
++	else if(typedict[topic] == "std_msgs/msg/Bool" || typedict[topic] == "std_msgs/msg/Empty"){
+ 		const publisher = new ROSLIB.Topic({
+ 			ros: rosbridge.ros,
+ 			name: topic,
+@@ -103,7 +139,15 @@ function sendMessage(){
  			serviceType: "std_srvs/srv/Trigger"
  		});
  		const request = new ROSLIB.ServiceRequest({});
@@ -39,7 +91,7 @@ index 8e78697..fc84e73 100644
  			if(result.success){
  				status.setOK(result.message);
  			}else{
-@@ -115,7 +123,13 @@ function sendMessage(){
+@@ -115,7 +159,13 @@ function sendMessage(){
  			setTimeout(()=>{
  				icon.src = icons["default"];
  			}, 500);
@@ -53,6 +105,16 @@ index 8e78697..fc84e73 100644
  	}
  	else if(typedict[topic] == "std_srvs/srv/SetBool"){
  		const service = new ROSLIB.Service({
+@@ -293,6 +343,8 @@ function cancelLongPress(event) {
+ window.addEventListener("{uniqueID}_destroy", () => {
+ 	if(booltopic !== undefined)
+ 		booltopic.unsubscribe(listener);
++	if(cancel_publisher !== undefined)
++		cancel_publisher.unadvertise();
+ }, {once: true});
+ 
+ console.log("Button Widget Loaded {uniqueID}")
+\ No newline at end of file
 diff --git a/vizanti_server/public/templates/simplegoal/simplegoal_script.js b/vizanti_server/public/templates/simplegoal/simplegoal_script.js
 index 579d595..b845824 100644
 --- a/vizanti_server/public/templates/simplegoal/simplegoal_script.js

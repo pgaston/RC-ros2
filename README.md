@@ -229,6 +229,9 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 #   Beside the full launch:  ros2 launch rc_hardware_control ui.launch.py
 #   sudo ufw allow 5000/tcp   and forward 5000 (and 9090, with the same number) like 8765
 #   On the iPad: http://192.168.8.100:5000  (from Tomato: http://192.168.86.40:5000)
+#   From a laptop on Tomato, with no new open port: the VS Code Ports tab (5000 and 9090), or
+#     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.40
+#   then http://localhost:5000. The page always asks for 9090, so keep the numbers.
 #   Goal: touch the Goal icon, then tap the map. STOP cancels the Goal, and does not outrank a
 #   joystick being held. The layout is config/vizanti_layout.json; a browser that has opened the
 #   page before keeps its own copy (clear the site data to get the repo's).

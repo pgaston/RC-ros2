@@ -114,10 +114,10 @@
     }
   },
   "stop": {
-    "topic": "/goal_relay/stop",
+    "topic": "/goal_relay/cancel",
     "text": "STOP",
     "typedict": {
-      "/goal_relay/stop": "std_srvs/srv/Trigger"
+      "/goal_relay/cancel": "std_msgs/msg/String"
     }
   },
   "goal_status": {

@@ -56,3 +56,8 @@ def test_the_joystick_is_slow_stops_on_release_and_feeds_the_mux(layout):
     assert stick['vel_vert'] <= 0.115    # about 0.6 m/s real (#27)
     assert stick['instant_stop'] is True
     assert stick['accel_vert'] == 12     # 12 is "instant" in Vizanti
+
+
+def test_stop_is_a_topic_not_a_service_call(layout):
+    # rosbridge fails service calls that arrive together.
+    assert layout['stop']['topic'] == '/goal_relay/cancel'
