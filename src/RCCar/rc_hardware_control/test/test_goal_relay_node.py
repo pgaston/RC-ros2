@@ -49,6 +49,8 @@ class FakeNav2:
     def __init__(self, node):
         self.accept = True
         self.answer_delay_s = 0.0
+        self.cancel_delay_s = 0.0   # how long a cancelled goal takes to end
+        self.ignore_cancel = False
         self.goals = []        # NavigateToPose.Goal, in the order they arrived
         self.cancelled = []    # indexes of goals cancelled by the client
         self._commands = {}    # goal index -> (handle method, recoveries)
@@ -83,7 +85,8 @@ class FakeNav2:
             if self._stopped:
                 handle.abort()
                 return NavigateToPose.Result()
-            if handle.is_cancel_requested:
+            if handle.is_cancel_requested and not self.ignore_cancel:
+                time.sleep(self.cancel_delay_s)
                 self.cancelled.append(index)
                 handle.canceled()
                 return NavigateToPose.Result()
@@ -369,6 +372,52 @@ def test_a_second_goal_cancels_the_first_and_sends_the_second(harness, relay):
     assert len(harness.nav.goals) == 2
     time.sleep(0.5)
     assert len(harness.statuses) == 3   # the first goal's cancellation is not reported twice
+
+
+def preempt_slowly(harness):
+    """A first Goal that takes 1 s to end, and a second one asked for."""
+    harness.ready()
+    harness.nav.cancel_delay_s = 1.0
+    harness.click(3.0, 0.0)
+    harness.wait_for_statuses(1)
+    time.sleep(0.3)
+    harness.click(0.0, 3.0)
+    harness.wait_for_statuses(2)
+
+
+def test_the_second_goal_is_sent_only_after_the_first_has_ended(harness, relay):
+    preempt_slowly(harness)
+    time.sleep(0.5)
+    assert len(harness.nav.goals) == 1
+    assert harness.wait_for_statuses(3)[2].startswith('accepted: going to (0.00, 3.00)')
+    assert harness.nav.cancelled == [0] and len(harness.nav.goals) == 2
+
+
+def test_a_goal_stopped_while_the_one_before_ends_is_never_sent(harness, relay):
+    preempt_slowly(harness)
+    harness.cancel()
+    assert harness.wait_for_statuses(3)[2] == 'aborted: cancelled by the operator'
+    time.sleep(1.5)
+    assert len(harness.nav.goals) == 1
+
+
+def test_perception_lost_while_the_goal_before_ends_rejects_the_new_one(harness, relay):
+    preempt_slowly(harness)
+    harness.perception('stale: depth')
+    assert harness.wait_for_statuses(3)[2] == 'rejected: perception stale: depth'
+    assert len(harness.nav.goals) == 1
+
+
+def test_a_goal_before_that_never_ends_does_not_block_goals_for_ever(harness, relay):
+    harness.ready()
+    harness.nav.ignore_cancel = True
+    harness.click(3.0, 0.0)
+    harness.wait_for_statuses(1)
+    harness.click(0.0, 3.0)
+    assert harness.wait_for_statuses(3, 8.0)[2] == 'aborted: navigate_to_pose did not answer in 5 s'
+    assert len(harness.nav.goals) == 1
+    harness.click(1.0, 1.0)
+    assert harness.wait_for_statuses(4)[3].startswith('accepted: going to (1.00, 1.00)')
 
 
 @pytest.mark.parametrize('how, recoveries, plan, expected', [
