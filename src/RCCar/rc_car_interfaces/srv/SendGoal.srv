@@ -1,0 +1,6 @@
+# Ask the goal relay to drive to a Goal. Only the position is used.
+# An empty frame_id means the relay's global frame (odom).
+geometry_msgs/PoseStamped goal
+---
+bool accepted     # Nav2 took the Goal; how it ends is on /goal_relay/status
+string message    # '<value>: <reason>', as on /goal_relay/status

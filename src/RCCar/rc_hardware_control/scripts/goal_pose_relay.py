@@ -11,6 +11,13 @@ admitted Goal is transformed into odom, faces along the bearing from the car
 replaces the current one: the current one is reported aborted and cancelled,
 then the new one is sent.
 
+Go: a call to /goal_relay/go (rc_car_interfaces/SendGoal) asks for a Goal too,
+and is answered with what the status topic says: accepted once Nav2 has taken
+it, else why not. A Goal published once on a topic can be lost before the relay
+has matched the publisher (#30); use the service (send_goal.py) when the
+answer matters. A Goal Nav2 does not answer within ANSWER_TIMEOUT_S is given up:
+reported aborted, and cancelled should Nav2 accept it later.
+
 Stop: a call to /goal_relay/stop (std_srvs/Trigger; a Foxglove Call Service
 panel makes it a button) or any message on /goal_relay/cancel
 (std_msgs/String, text ignored) cancels every navigate_to_pose Goal, the
@@ -47,7 +54,7 @@ received, never decoded.
 
 Parameters: global_frame, robot_frame, action_name, status_topic,
 occupancy_grid_topic, perception_status_topic ('' to admit without the
-perception watchdog), plan_topic, pose_topic, point_topic, cancel_topic, stop_service.
+perception watchdog), plan_topic, pose_topic, point_topic, cancel_topic, stop_service, go_service.
 """
 import math
 import time
@@ -59,10 +66,12 @@ from geometry_msgs.msg import PointStamped, PoseStamped
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.action import ActionClient
+from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.serialization import deserialize_message
+from rclpy.task import Future
 from rclpy.time import Time
 from action_msgs.srv import CancelGoal
 from std_msgs.msg import String
@@ -70,11 +79,15 @@ from std_srvs.srv import Trigger
 from tf2_geometry_msgs import do_transform_point
 from tf2_msgs.msg import TFMessage
 
+from rc_car_interfaces.srv import SendGoal
 from rc_hardware_control.goal_relay_policy import (
     Readiness, goal_heading, outcome, quaternion_of_yaw, refusal, yaw_of)
 
 # How long a Goal request waits for Nav2's action server to be discovered.
 SERVER_WAIT_S = 0.5
+
+# How long Nav2 gets to accept or refuse a Goal. Shorter than send_goal.py waits.
+ANSWER_TIMEOUT_S = 5.0
 
 # How much /tf a Goal request can see. Every dynamic transform on the car is
 # published at 30 Hz; one published less often than this would be missed, and a
@@ -123,10 +136,12 @@ class TfOnDemand:
 class SentGoal:
     """A Goal sent to Nav2, from the send until a final status is published for it."""
 
-    def __init__(self, x: float, y: float, heading: float, sent_at: float):
+    def __init__(self, x: float, y: float, heading: float, sent_at: float,
+                 answer=None):
         self.x, self.y, self.heading, self.sent_at = x, y, heading, sent_at
         self.handle = None      # set when Nav2 accepts it
         self.recoveries = 0     # Nav2's number_of_recoveries feedback, highest seen
+        self.answer = answer    # Future of the go service's caller: (accepted, message)
         self.finished = False   # a final status (or the preemption) has been published
 
 
@@ -144,6 +159,8 @@ class GoalRelay(Node):
         point_topic = self._parameter('point_topic', '/clicked_point')
         cancel_topic = self._parameter('cancel_topic', '/goal_relay/cancel')
         stop_service = self._parameter('stop_service', '/goal_relay/stop')
+
+        go_service = self._parameter('go_service', '/goal_relay/go')
 
         self._client = ActionClient(self, NavigateToPose, self._action)
         self._cancel_all = self.create_client(CancelGoal, f'{self._action}/_action/cancel_goal')
@@ -168,6 +185,11 @@ class GoalRelay(Node):
             PointStamped, point_topic, lambda m: self._on_request(m.header.frame_id, m.point), 10)
         self.create_subscription(String, cancel_topic, lambda _m: self._stop(), 10)
         self.create_service(Trigger, stop_service, self._on_stop_service)
+        # Its own reentrant group: the callback awaits Nav2's answer, and in the
+        # default, mutually exclusive group it would block that answer.
+        self.create_service(SendGoal, go_service, self._on_go_service,
+                            callback_group=ReentrantCallbackGroup())
+        self.create_timer(0.2, self._give_up_unanswered)
         self.get_logger().info(
             f'Goals from {pose_topic} and {point_topic} to {self._action} in {self._global_frame}; '
             f'stop on {stop_service} and {cancel_topic}; status on {status_topic}')
@@ -185,7 +207,24 @@ class GoalRelay(Node):
     def _on_plan(self, _msg):
         self._last_plan_at = time.monotonic()
 
-    def _on_request(self, frame_id: str, point):
+    async def _on_go_service(self, request, response):
+        answer = Future()
+        self._on_request(request.goal.header.frame_id, request.goal.pose.position, answer)
+        response.accepted, response.message = await answer
+        return response
+
+    def _give_up_unanswered(self):
+        sent = self._current
+        if (sent is None or sent.finished or sent.handle is not None
+                or time.monotonic() - sent.sent_at < ANSWER_TIMEOUT_S):
+            return
+        sent.finished = True   # cancelled if Nav2 accepts it after all
+        self._report('aborted', f'{self._action} did not answer in {ANSWER_TIMEOUT_S:g} s', sent.answer)
+
+    def _on_request(self, frame_id: str, point, answer=None):
+        if not all(math.isfinite(v) for v in (point.x, point.y, point.z)):
+            self._report('rejected', 'the Goal is not a finite position', answer)
+            return
         frame = frame_id or self._global_frame
         server_available = (self._client.server_is_ready()
                             or self._client.wait_for_server(timeout_sec=SERVER_WAIT_S))
@@ -198,14 +237,15 @@ class GoalRelay(Node):
             perception_status=self._perception_status,
         ), self._action, self._global_frame, self._robot_frame)
         if reason is not None:
-            self._report('rejected', reason)
+            self._report('rejected', reason, answer)
             return
 
         try:
             goal_x, goal_y = self._in_global_frame(tf, frame, point)
             robot = tf.lookup_transform(self._global_frame, self._robot_frame, Time())
         except tf2_ros.TransformException as e:
-            self._report('rejected', f'cannot transform the Goal from {frame} to {self._global_frame}: {e}')
+            self._report('rejected', f'cannot transform the Goal from {frame} to {self._global_frame}: {e}',
+                         answer)
             return
         r = robot.transform
         heading = goal_heading(r.translation.x, r.translation.y,
@@ -221,7 +261,7 @@ class GoalRelay(Node):
         q.x, q.y, q.z, q.w = quaternion_of_yaw(heading)
 
         self._preempt_current()
-        sent = SentGoal(goal_x, goal_y, heading, time.monotonic())
+        sent = SentGoal(goal_x, goal_y, heading, time.monotonic(), answer)
         self._current = sent
         future = self._client.send_goal_async(request, feedback_callback=self._on_feedback(sent))
         future.add_done_callback(self._on_response(sent))
@@ -241,7 +281,7 @@ class GoalRelay(Node):
         if current is None or current.finished:
             return
         current.finished = True
-        self._report('aborted', 'preempted by a new Goal')
+        self._report('aborted', 'preempted by a new Goal', current.answer)
         if current.handle is not None:
             current.handle.cancel_goal_async()
         # A Goal Nav2 has not answered yet is cancelled when the answer comes.
@@ -255,7 +295,7 @@ class GoalRelay(Node):
         current = self._current
         if current is not None and not current.finished:
             current.finished = True
-            self._report('aborted', 'cancelled by the operator')
+            self._report('aborted', 'cancelled by the operator', current.answer)
             # A Goal Nav2 has not answered yet is cancelled when the answer comes.
             done = 'cancelled the Goal'
         else:
@@ -284,11 +324,11 @@ class GoalRelay(Node):
                 return
             if not handle.accepted:
                 sent.finished = True
-                self._report('rejected', f'{self._action} refused the Goal')
+                self._report('rejected', f'{self._action} refused the Goal', sent.answer)
                 return
             sent.handle = handle
             self._report('accepted', f'going to ({sent.x:.2f}, {sent.y:.2f}) in {self._global_frame}, '
-                                     f'heading {math.degrees(sent.heading):.0f} deg')
+                                     f'heading {math.degrees(sent.heading):.0f} deg', sent.answer)
             handle.get_result_async().add_done_callback(self._on_result(sent))
         return callback
 
@@ -303,10 +343,12 @@ class GoalRelay(Node):
             self._report(value, reason)
         return callback
 
-    def _report(self, value: str, reason: str):
+    def _report(self, value: str, reason: str, answer=None):
         msg = String()
         msg.data = f'{value}: {reason}'
         self._status_publisher.publish(msg)
+        if answer is not None and not answer.done():
+            answer.set_result((value == 'accepted', msg.data))
         if value in ('accepted', 'arrived'):
             self.get_logger().info(msg.data)
         else:
