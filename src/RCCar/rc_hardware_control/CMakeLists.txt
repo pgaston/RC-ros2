@@ -32,6 +32,7 @@ install(
     scripts/kill_after.sh
     scripts/perception_watchdog.py
     scripts/send_goal.py
+    scripts/send_route.py
     scripts/session_bag.py
     scripts/soak_recorder.py
     scripts/test_bicycle.py

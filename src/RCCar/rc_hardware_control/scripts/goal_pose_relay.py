@@ -15,7 +15,9 @@ Go: a call to /goal_relay/go (rc_car_interfaces/SendGoal) asks for a Goal too,
 and is answered with what the status topic says: accepted once Nav2 has taken
 it, else why not. A Goal published once on a topic can be lost before the relay
 has matched the publisher (#30); use the service (send_goal.py) when the
-answer matters. A Goal Nav2 does not answer within ANSWER_TIMEOUT_S is given up:
+answer matters. A call with `after`, the id of an earlier Goal, is refused unless
+that Goal arrived, with no stop, perception loss or other Goal since: a stop
+between two legs of a route (send_route.py) publishes no status, yet ends it. A Goal Nav2 does not answer within ANSWER_TIMEOUT_S is given up:
 reported aborted, and cancelled should Nav2 accept it later.
 
 Stop: a call to /goal_relay/stop (std_srvs/Trigger; a Foxglove Call Service
@@ -58,6 +60,7 @@ perception watchdog), plan_topic, pose_topic, point_topic, cancel_topic, stop_se
 """
 import math
 import time
+import uuid
 from collections import deque
 
 import rclpy
@@ -142,6 +145,9 @@ class SentGoal:
         self.handle = None      # set when Nav2 accepts it
         self.recoveries = 0     # Nav2's number_of_recoveries feedback, highest seen
         self.answer = answer    # Future of the go service's caller: (accepted, message)
+        self.id = uuid.uuid4().hex
+        self.arrived = False
+        self.broken = False     # a stop or perception loss since it was sent: no Goal may follow on it
         self.finished = False   # a final status (or the preemption) has been published
 
 
@@ -203,15 +209,30 @@ class GoalRelay(Node):
 
     def _on_perception_status(self, msg):
         self._perception_status = msg.data
+        if msg.data != 'healthy':
+            self._break_route()   # odom may have moved
 
     def _on_plan(self, _msg):
         self._last_plan_at = time.monotonic()
 
     async def _on_go_service(self, request, response):
         answer = Future()
-        self._on_request(request.goal.header.frame_id, request.goal.pose.position, answer)
+        previous = self._current
+        if request.after and (previous is None or previous.id != request.after
+                              or not previous.arrived or previous.broken):
+            self._report('rejected', 'the route is broken: the Goal before did not arrive, or a stop, '
+                                     'perception loss or another Goal came after it', answer)
+        else:
+            self._on_request(request.goal.header.frame_id, request.goal.pose.position, answer)
+        sent = self._current   # ours, if it was admitted
         response.accepted, response.message = await answer
+        if response.accepted:
+            response.id = sent.id
         return response
+
+    def _break_route(self):
+        if self._current is not None:
+            self._current.broken = True
 
     def _give_up_unanswered(self):
         sent = self._current
@@ -292,6 +313,7 @@ class GoalRelay(Node):
 
     def _stop(self):
         """Cancel every Goal. (sent, what was done): sent is False when Nav2 cannot be reached."""
+        self._break_route()
         current = self._current
         if current is not None and not current.finished:
             current.finished = True
@@ -340,6 +362,7 @@ class GoalRelay(Node):
             plan_received = self._last_plan_at is not None and self._last_plan_at >= sent.sent_at
             perception = self._perception_status if self._perception_watched else None
             value, reason = outcome(future.result().status, sent.recoveries, plan_received, perception)
+            sent.arrived = value == 'arrived'
             self._report(value, reason)
         return callback
 
