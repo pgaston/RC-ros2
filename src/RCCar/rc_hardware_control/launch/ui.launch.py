@@ -6,8 +6,9 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
-    """The iPad UI (Vizanti, issue #33). Run it beside the full launch, which
-    owns the filtered rosbridge on 9090 that the browser talks to.
+    """The iPad UI (Vizanti, issue #33). Included by the full launch (ui:=false
+    leaves it out), which owns the filtered rosbridge on 9090 that the browser
+    talks to. Don't also run it by hand: both would want port 5000.
 
     Vizanti's own launch file is not included: it starts a second rosbridge
     with no filters, a second rosapi, and a service handler that can start and

@@ -226,7 +226,8 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 # Vizanti, the iPad UI (#33). Once, on the host:  scripts/fetch_vizanti.sh
 #   then rebuild the image (it adds Flask; ./start_workspace.sh does it), and in the container:
 #   colcon build --packages-up-to vizanti_server vizanti_cpp rc_hardware_control --symlink-install
-#   Beside the full launch:  ros2 launch rc_hardware_control ui.launch.py
+#   The full launch starts it (ui:=false leaves it out, and it is skipped if Vizanti is not built).
+#   To restart only the UI: full launch with ui:=false, then ros2 launch rc_hardware_control ui.launch.py
 #   sudo ufw allow 5000/tcp   and forward 5000 (and 9090, with the same number) like 8765
 #   On the iPad: http://192.168.8.100:5000  (from Tomato: http://192.168.86.40:5000)
 #   From a laptop on Tomato, with no new open port: the VS Code Ports tab (5000 and 9090), or

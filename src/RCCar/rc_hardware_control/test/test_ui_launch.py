@@ -61,3 +61,35 @@ def test_the_joystick_is_slow_stops_on_release_and_feeds_the_mux(layout):
 def test_stop_is_a_topic_not_a_service_call(layout):
     # rosbridge fails service calls that arrive together.
     assert layout['stop']['topic'] == '/goal_relay/cancel'
+
+
+def ui_actions(ui):
+    spec = importlib.util.spec_from_file_location(
+        'full', PACKAGE / 'launch' / 'rccarauto.launch.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    context = LaunchContext()
+    context.launch_configurations['ui'] = ui
+    return module, context
+
+
+def test_the_full_launch_includes_the_ui(monkeypatch):
+    module, context = ui_actions('true')
+    monkeypatch.setattr(module, 'get_package_prefix', lambda package: '/somewhere')
+    (action,) = module.ui_actions(context)
+    assert isinstance(action, module.IncludeLaunchDescription)
+
+
+def test_ui_false_leaves_it_out():
+    module, context = ui_actions('false')
+    assert module.ui_actions(context) == []
+
+
+def test_an_unbuilt_vizanti_does_not_stop_the_car_launching(monkeypatch):
+    module, context = ui_actions('true')
+
+    def missing(package):
+        raise module.PackageNotFoundError(package)
+    monkeypatch.setattr(module, 'get_package_prefix', missing)
+    (action,) = module.ui_actions(context)
+    assert isinstance(action, module.LogInfo)

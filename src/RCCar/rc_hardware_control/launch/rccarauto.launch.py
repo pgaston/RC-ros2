@@ -1,13 +1,30 @@
 #!/usr/bin/env python3
+from ament_index_python.packages import PackageNotFoundError, get_package_prefix
 from launch import LaunchDescription
-from launch.actions import GroupAction, IncludeLaunchDescription, TimerAction, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, LogInfo,
+                            OpaqueFunction, RegisterEventHandler, TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import PathJoinSubstitution, Command
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap
 from launch_ros.substitutions import FindPackagePrefix, FindPackageShare
 from launch_ros.parameter_descriptions import ParameterValue
 from nav2_common.launch import RewrittenYaml
+
+
+def ui_actions(context):
+    """The iPad UI (issue #33), unless ui:=false or Vizanti is not built here.
+    Looked up first: a missing package would otherwise end the whole launch."""
+    if LaunchConfiguration('ui').perform(context).lower() not in ('true', '1'):
+        return []
+    for package in ('vizanti_server', 'vizanti_cpp'):
+        try:
+            get_package_prefix(package)
+        except PackageNotFoundError:
+            return [LogInfo(msg=f'No iPad UI: {package} is not built (scripts/fetch_vizanti.sh).')]
+    return [IncludeLaunchDescription(PythonLaunchDescriptionSource(PathJoinSubstitution([
+        FindPackageShare('rc_hardware_control'), 'launch', 'ui.launch.py'])))]
+
 
 def generate_launch_description():
     """The full stack: URDF, ros2_control, perception, Foxglove, Nav2, goal relay."""
@@ -381,6 +398,9 @@ def generate_launch_description():
 
 
     return LaunchDescription([
+        DeclareLaunchArgument('ui', default_value='true',
+                              description='Serve the iPad UI (Vizanti) on port 5000'),
+        OpaqueFunction(function=ui_actions),
         robot_state_publisher_node,
         control_node,
         joint_state_broadcaster_spawner,
