@@ -1,6 +1,8 @@
 """Full launch: what Foxglove can reach over the car's wifi link (issues #10, #16).
 Runs under `colcon test` in the container; needs launch, launch_ros and nav2_common.
 """
+import ast
+import fnmatch
 import importlib.util
 import pathlib
 import re
@@ -120,3 +122,34 @@ def test_every_session_records_a_bag_with_the_slam_status_and_no_tf(nodes):
 
 def test_the_bridge_shows_whether_the_drive_is_being_recorded(nodes):
     assert bridge_passes(nodes['foxglove_bridge'], '/session_bag/status')
+
+
+def rosbridge_passes(node, key, name):
+    # rosbridge takes each glob list as one string and matches with fnmatch.
+    return any(fnmatch.fnmatch(name, g) for g in ast.literal_eval(params_of(node)[key]))
+
+
+def test_rosbridge_serves_browser_uis_beside_foxglove(nodes):
+    # #32: Vizanti speaks rosbridge, not the Foxglove protocol.
+    bridge = params_of(nodes['rosbridge_websocket'])
+    assert bridge['port'] == 9090 and bridge['address'] == '0.0.0.0'
+    assert 'rosapi_node' in nodes
+    assert 'foxglove_bridge' in nodes
+
+
+def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
+    bridge = nodes['rosbridge_websocket']
+    for topic in ('/tf', '/tf_static', '/plan', '/goal_pose', '/clicked_point',
+                  '/cmd_vel_teleop', '/goal_relay/status', '/goal_relay/cancel',
+                  '/perception/status', '/nvblox_node/static_occupancy_grid',
+                  '/camera_preview/image/compressed'):
+        assert rosbridge_passes(bridge, 'topics_glob', topic), topic
+    assert rosbridge_passes(bridge, 'services_glob', '/goal_relay/stop')
+
+
+def test_rosbridge_keeps_the_mesh_and_full_rate_images_off_the_link(nodes):
+    for node in ('rosbridge_websocket', 'rosapi_node'):
+        for topic in ('/nvblox_node/mesh', '/nvblox_node/static_esdf_pointcloud',
+                      '/camera/infra1/image_rect_raw/compressed', '/depth/image_rect_raw',
+                      '/emitter_off/infra1/image_rect_raw', '/cmd_vel', '/cmd_vel_mux'):
+            assert not rosbridge_passes(nodes[node], 'topics_glob', topic), (node, topic)

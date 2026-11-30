@@ -206,6 +206,14 @@ ros2 run foxglove_bridge foxglove_bridge --ros-args -r __node:=foxglove_bridge_b
   -p port:=8766 -p address:=127.0.0.1 -p send_buffer_limit:=1000000 \
   -p "topic_whitelist:=['/camera/infra1/image_rect_raw/compressed', '/depth/image_rect_raw']"
 ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://localhost:8766
+# rosbridge (browser UIs such as Vizanti, #32/#33): the full launch starts rosbridge_websocket
+# on 0.0.0.0:9090 and rosapi beside foxglove_bridge. Same open-port rules as 8765:
+#   sudo ufw allow 9090/tcp      and forward the router's 9090 to 192.168.8.100:9090
+#   on rccar-net: ws://192.168.8.100:9090     from Tomato: ws://192.168.86.40:9090
+#   Anyone who reaches 9090 can drive the car too (/cmd_vel_teleop). Its topics_glob passes
+#   the 2D grid, not the mesh or full-rate images. Quick check from any machine:
+#   npx wscat -c ws://192.168.86.40:9090  then send
+#   {"op":"call_service","service":"/rosapi/topics","args":{}}
 # ROS traffic (DDS) never leaves the Jetson: the container's Fast DDS profile keeps UDP on
 # 127.0.0.1 and turns shared memory off (config/disable_shm.xml, ROS_LOCALHOST_ONLY=0; #17).
 # 192.168.8.100 is set on the Jetson itself (static, outside the router's .150+ pool),

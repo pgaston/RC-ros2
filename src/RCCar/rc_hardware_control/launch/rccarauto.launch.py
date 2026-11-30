@@ -185,6 +185,49 @@ def generate_launch_description():
         }],
     )
 
+    # 6b. rosbridge, for browser UIs (Vizanti on the iPad, issues #32, #33).
+    # Runs beside foxglove_bridge: each speaks its own protocol. rosapi lets a
+    # client list topics and services. Both get the same globs, which keep the
+    # nvblox mesh (~30 Mbit/s) and the full-rate images off the wifi link, as
+    # the Foxglove whitelist does. rosbridge matches with fnmatch globs, and
+    # takes each list as one string.
+    # /tf: rosbridge picks its reader's QoS from the publishers, and both /tf
+    # writers are reliable, so its /tf reader is reliable too. A reliable /tf
+    # reader that stalls caused #17. Watch CPU and packet rate with a client
+    # connected before trusting this on the car.
+    rosbridge_globs = {
+        'topics_glob': "['/tf', '/tf_static', '/plan', '/local_plan', '/goal_pose', "
+                       "'/clicked_point', '/initialpose', '/cmd_vel_teleop', "
+                       "'/goal_relay/*', '/perception/status', '/session_bag/status', "
+                       "'/nvblox_node/static_occupancy_grid', '/local_costmap/costmap', "
+                       "'/global_costmap/costmap', '/visual_slam/status', "
+                       "'/visual_slam/tracking/odometry', '/camera_preview/image/compressed', "
+                       "'/robot_description', '/vizanti/*']",
+        'services_glob': "['/goal_relay/*', '/rosapi/*', '/vizanti/*']",
+        'params_glob': "['/vizanti*']",
+    }
+    kill_after = [PathJoinSubstitution([
+        FindPackagePrefix('rc_hardware_control'), 'lib', 'rc_hardware_control', 'kill_after.sh'
+    ]), ' 3']
+    rosbridge_node = Node(
+        package='rosbridge_server',
+        executable='rosbridge_websocket',
+        name='rosbridge_websocket',
+        prefix=kill_after,
+        parameters=[{
+            'address': '0.0.0.0',
+            'port': 9090,
+            **rosbridge_globs,
+        }],
+    )
+    rosapi_node = Node(
+        package='rosapi',
+        executable='rosapi_node',
+        name='rosapi',
+        prefix=kill_after,
+        parameters=[rosbridge_globs],
+    )
+
     # The camera view for Foxglove: visual SLAM's emitter-off infra1 stream,
     # which has no IR dots, cut to 5 Hz and 424 px wide (estimated under
     # 1 Mbit/s; measure on the car).
@@ -335,6 +378,8 @@ def generate_launch_description():
         velocity_mux_node,
         jetson_stats_node,
         foxglove_bridge_node,
+        rosbridge_node,
+        rosapi_node,
         camera_preview_node,
         perception_watchdog_node,
         soak_recorder_node,
