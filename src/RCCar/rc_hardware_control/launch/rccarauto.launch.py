@@ -191,20 +191,25 @@ def generate_launch_description():
     # nvblox mesh (~30 Mbit/s) and the full-rate images off the wifi link, as
     # the Foxglove whitelist does. rosbridge matches with fnmatch globs, and
     # takes each list as one string.
-    # /tf: rosbridge picks its reader's QoS from the publishers, and both /tf
-    # writers are reliable, so its /tf reader is reliable too. A reliable /tf
-    # reader that stalls caused #17. Watch CPU and packet rate with a client
-    # connected before trusting this on the car.
+    # /tf: rosbridge 2.0.4 reads it best effort, checked in a container
+    # 2026-11-30, so it cannot cause the resends of #17.
+    # services: rosbridge adds /rosapi/* to its own list whatever we pass. No
+    # /vizanti/*: Vizanti's service handler starts and kills processes, and its
+    # kill request goes through a shell. ui.launch.py does not run it either.
+    # actions: none, or a client could send NavigateToPose itself, around the
+    # Goal relay. A pattern that matches nothing, because rosbridge reads an
+    # empty list as "allow all" when advertising. Same for params (rosapi).
     rosbridge_globs = {
         'topics_glob': "['/tf', '/tf_static', '/plan', '/local_plan', '/goal_pose', "
-                       "'/clicked_point', '/initialpose', '/cmd_vel_teleop', "
+                       "'/clicked_point', '/cmd_vel_teleop', "
                        "'/goal_relay/*', '/perception/status', '/session_bag/status', "
                        "'/nvblox_node/static_occupancy_grid', '/local_costmap/costmap', "
                        "'/global_costmap/costmap', '/visual_slam/status', "
                        "'/visual_slam/tracking/odometry', '/camera_preview/image/compressed', "
-                       "'/robot_description', '/vizanti/*']",
-        'services_glob': "['/goal_relay/*', '/rosapi/*', '/vizanti/*']",
-        'params_glob': "['/vizanti*']",
+                       "'/robot_description', "
+                       "'/vizanti/tf_consolidated', '/vizanti/tf_static_consolidated']",
+        'services_glob': "['/goal_relay/*', '/rosapi/*']",
+        'params_glob': "['/none_allowed']",
     }
     kill_after = [PathJoinSubstitution([
         FindPackagePrefix('rc_hardware_control'), 'lib', 'rc_hardware_control', 'kill_after.sh'
@@ -217,6 +222,11 @@ def generate_launch_description():
         parameters=[{
             'address': '0.0.0.0',
             'port': 9090,
+            'actions_glob': "['/none_allowed']",
+            # Off the websocket's own thread and bounded: a slow service
+            # (/goal_relay/go waits up to 5 s for Nav2) must not hold up teleop.
+            'call_services_in_new_thread': True,
+            'default_call_service_timeout': 10.0,
             **rosbridge_globs,
         }],
     )

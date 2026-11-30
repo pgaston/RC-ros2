@@ -128,6 +128,9 @@ RUN pip install adafruit-circuitpython-motorkit \
     jetson-stats \
     adafruit-blinka
 
+# Vizanti, the iPad UI (issue #33). Near the end, so adding it rebuilds little.
+RUN apt update && apt install -y python3-flask python3-waitress
+
 # for  ip command - so stats can show local IP
 RUN apt install -y iproute2
 

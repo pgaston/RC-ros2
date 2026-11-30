@@ -197,9 +197,10 @@ def test_composable_nodes_are_defined_in_exactly_one_file():
     assert defining == ['perception.launch.py']
 
 
-def test_launch_directory_holds_only_the_three_launches():
+def test_launch_directory_holds_only_the_known_launches():
     names = sorted(f.name for f in LAUNCH_DIR.glob('*.launch.py'))
-    assert names == ['perception.launch.py', 'perception_only.launch.py', 'rccarauto.launch.py']
+    assert names == ['perception.launch.py', 'perception_only.launch.py', 'rccarauto.launch.py',
+                     'ui.launch.py']
 
 
 def test_no_launch_uses_map_as_a_global_frame():

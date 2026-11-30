@@ -34,6 +34,8 @@
   <exec_depend>realsense2_description</exec_depend>
   <exec_depend>rosbridge_server</exec_depend>
   <exec_depend>rosapi</exec_depend>
+  <!-- ui.launch.py also needs vizanti_server and vizanti_cpp. Not listed, so the car
+       builds and drives without them (scripts/fetch_vizanti.sh). -->
   <exec_depend>python3</exec_depend>
   <exec_depend>python3-pil</exec_depend>
 
