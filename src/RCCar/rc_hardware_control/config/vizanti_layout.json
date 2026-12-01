@@ -45,6 +45,10 @@
       "id": "perception_status"
     },
     {
+      "type": "button",
+      "id": "perception_reset"
+    },
+    {
       "type": "compressedimage",
       "id": "camera"
     }
@@ -127,6 +131,13 @@
   "perception_status": {
     "topic": "/perception/status",
     "throttle": "200"
+  },
+  "perception_reset": {
+    "topic": "/perception/reset",
+    "text": "RESET",
+    "typedict": {
+      "/perception/reset": "std_srvs/srv/Trigger"
+    }
   },
   "camera": {
     "topic": "/camera_preview/image/compressed",

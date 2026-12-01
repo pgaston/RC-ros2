@@ -229,7 +229,7 @@ def generate_launch_description():
                        "'/visual_slam/tracking/odometry', '/camera_preview/image/compressed', "
                        "'/robot_description', "
                        "'/vizanti/tf_consolidated', '/vizanti/tf_static_consolidated']",
-        'services_glob': "['/goal_relay/*', '/rosapi/*']",
+        'services_glob': "['/goal_relay/*', '/perception/reset', '/rosapi/*']",
         'params_glob': "['/none_allowed']",
     }
     kill_after = [PathJoinSubstitution([

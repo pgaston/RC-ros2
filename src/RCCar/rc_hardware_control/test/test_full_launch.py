@@ -159,6 +159,8 @@ def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
                   '/camera_preview/image/compressed'):
         assert rosbridge_passes(bridge, 'topics_glob', topic), topic
     assert rosbridge_passes(bridge, 'services_glob', '/goal_relay/stop')
+    assert rosbridge_passes(bridge, 'services_glob', '/perception/reset')
+    assert not rosbridge_passes(bridge, 'services_glob', '/perception_watchdog/set_parameters')
 
 
 def test_rosbridge_keeps_the_mesh_and_full_rate_images_off_the_link(nodes):

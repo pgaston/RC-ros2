@@ -235,7 +235,8 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 #     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.40
 #   then http://localhost:5000. The page always asks for 9090, so keep the numbers.
 #   Goal: touch the Goal icon, then tap the map. STOP cancels the Goal, and does not outrank a
-#   joystick being held. The layout is config/vizanti_layout.json; a browser that has opened the
+#   joystick being held. RESET releases the watchdog's latch (#25): check the car first.
+#   The layout is config/vizanti_layout.json; a browser that has opened the
 #   page before keeps its own copy (clear the site data to get the repo's).
 #   No password on 5000 or 9090: trusted networks only.
 # ROS traffic (DDS) never leaves the Jetson: the container's Fast DDS profile keeps UDP on
