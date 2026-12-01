@@ -4,6 +4,10 @@ cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
 source ./source_dev.sh && source install/setup.bash 
 ros2 launch rc_hardware_control rccarauto.launch.py
 
+ros2 run rc_hardware_control send_goal.py 1.2
+ros2 run rc_hardware_control send_goal.py 2 0.5
+
+
 
 # to do's
 X test simple driving
