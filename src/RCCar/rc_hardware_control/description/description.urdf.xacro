@@ -239,7 +239,7 @@
        traction joint in rear-wheel rad/s (v / wheel_radius). The plugin maps
        [0, max_wheel_speed_rad_s] linearly onto the ESC throttle band
        [forward_offset, max_output], so a commanded speed above
-       max_wheel_speed_rad_s saturates at max_output.
+       max_wheel_speed_rad_s saturates at max_output. Reverse has its own line.
        ============================================================ -->
   <ros2_control name="JetsonOrinPCA9685" type="system">
     <hardware>
@@ -267,19 +267,27 @@
       <param name="min_pulse_us">1000</param>
       <param name="neutral_pulse_us">1500</param>
       <param name="max_pulse_us">2000</param>
-      <!-- Wheel speed that reaches max_output. PLACEHOLDER: 0.5 m/s / 0.0508 m.
-           Measure: drive at max_output on a known distance, divide speed by
-           wheel_radius, write the number here. -->
-      <param name="max_wheel_speed_rad_s">10.0</param>
-      <param name="input_deadband_rad_s">0.01</param>     <!-- below this the ESC is held neutral -->
-      <!-- Throttle fractions of the pulse range either side of neutral where
-           the ESC first moves, measured with the Adafruit bench script
-           (TestPCA9685ESC.py). Confirmed on blocks 2026-09-14: 0.22 did not
-           turn the wheels, 0.29 did. The 0.18 that came from the old
-           on_activate block put 0.1 m/s below the dead-band. -->
-      <param name="forward_offset">0.271</param>          <!-- first fraction that moves the car forward -->
-      <param name="reverse_offset">-0.0405</param>        <!-- first fraction that moves the car backward -->
+      <!-- Speed calibration (#27): one straight line per direction, throttle =
+           offset + speed / gain, fitted to visual SLAM speeds on the floor.
+           test_speed_calibration.py checks it against the points below.
+             forward: tick 337 (throttle 0.291) 0.59 m/s, median of 85 samples
+               from the bags of 2026-11-29 and 30; tick 341 (0.330) about
+               1.1 m/s, one run on 2026-11-25. Gain 13.0 m/s per unit.
+             reverse: tick 297 (-0.0996) 0.69 m/s, one run. The gain is the
+               forward one, NOT measured.
+           An offset is where the line crosses zero, not where the wheels first
+           turn; min_wheel_speed_rad_s covers the band in between. -->
+      <param name="max_wheel_speed_rad_s">39.6</param>    <!-- 2.01 m/s, reaches max_output -->
+      <param name="forward_offset">0.2457</param>
       <param name="max_output">0.40</param>               <!-- absolute cap while path following is tuned -->
+      <param name="max_reverse_wheel_speed_rad_s">26.5</param>  <!-- 1.35 m/s, reaches reverse_max_output -->
+      <param name="reverse_offset">-0.0467</param>
+      <param name="reverse_max_output">0.15</param>
+      <!-- 0.46 m/s: tick 336, the slowest that moved the car from rest, 8 of 8
+           starts (2026-11-30). Slower commands drive at this speed. The
+           0.46 m/s is from the line; the runs were too short to settle. -->
+      <param name="min_wheel_speed_rad_s">9.05</param>
+      <param name="input_deadband_rad_s">1.9</param>      <!-- 0.097 m/s; below this the ESC is held neutral -->
       <param name="watchdog_timeout_s">0.0</param>        <!-- disabled; the velocity mux (#3) owns stop-on-silence -->
       <!-- ESC arming on activation, then direction-change dwells. -->
       <param name="arming_neutral_s">2.5</param>
@@ -311,8 +319,8 @@
            Starting values, NOT yet bench-tested on the Rlaarlo 45A ESC: if the
            car jerks backward at the end of a stop, shorten brake_max_s. -->
       <param name="brake_output">-0.30</param>
-      <param name="brake_max_s">0.40</param>
-      <param name="brake_min_speed_rad_s">1.0</param>
+      <param name="brake_max_s">0.30</param>   <!-- 0.09 s from 0.6 m/s, as before #27 -->
+      <param name="brake_min_speed_rad_s">5.0</param>
       <param name="brake_release_s">0.10</param>
     </joint>
   </ros2_control>

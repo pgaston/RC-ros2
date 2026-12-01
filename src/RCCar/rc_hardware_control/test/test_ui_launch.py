@@ -54,7 +54,7 @@ def test_the_map_is_drawn_in_odom(layout):
 def test_the_joystick_is_slow_stops_on_release_and_feeds_the_mux(layout):
     stick = layout['teleop']
     assert stick['topic'] == '/cmd_vel_teleop'
-    assert stick['vel_vert'] <= 0.115    # about 0.6 m/s real (#27)
+    assert stick['vel_vert'] <= 0.6      # the Nav2 cap (#27)
     assert stick['instant_stop'] is True
     assert stick['accel_vert'] == 12     # 12 is "instant" in Vizanti
 

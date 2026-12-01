@@ -34,7 +34,7 @@
                  its 0.5 s timeout after the Path follower stops; a reverse
                  started inside that window is chopped by them. Let it drain. -->
             <Wait wait_duration="1"/>
-            <!-- backup_speed stays under the 0.115 m/s debugging cap; the
+            <!-- backup_speed stays within the 0.6 m/s debugging cap; the
                  behaviour publishes on /cmd_vel directly, not through the
                  velocity smoother, so the cap here is the only one.
                  The reverse is best effort: if it is cut short (something
@@ -43,7 +43,7 @@
                  three-round limit is what bounds it. Without ForceSuccess a
                  failed reverse aborts the Goal on the spot. -->
             <ForceSuccess>
-              <BackUp backup_dist="0.25" backup_speed="0.10" time_allowance="10"/>
+              <BackUp backup_dist="0.25" backup_speed="0.6" time_allowance="10"/>
             </ForceSuccess>
             <Wait wait_duration="2"/>
           </Sequence>

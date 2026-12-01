@@ -30,7 +30,7 @@ class Limits:
     motion_window_s: float = 0.5
     forward_grace_s: float = 0.5      # from the command to the first motion expected
     reverse_grace_s: float = 1.5      # reverse first runs the ESC's brake and tap sequence
-    min_command_mps: float = 0.07     # slower commands may not move the car at all
+    min_command_mps: float = 0.1      # slower commands are inside the ESC dead-band
 
 
 class PoseMonitor:

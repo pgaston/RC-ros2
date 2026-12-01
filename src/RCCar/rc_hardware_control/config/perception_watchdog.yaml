@@ -56,7 +56,7 @@
 # Pose (#25; rc_hardware_control/pose_monitor.py): visual SLAM's vo_state said
 #   'tracking' through a covered camera that moved the pose 20 m (2026-11-29).
 #   max_speed_mps 1.5: a faster step between poses cancels the Goal and restarts
-#     perception. Drives at the 0.115 m/s cap peak at 0.65 m/s. Raise it with
+#     perception. Drives at the 0.6 m/s cap peak at 0.75 m/s. Raise it with
 #     the cap (#8). Carrying the car trips it.
 #   min_motion_m over motion_window_s: Nav2 drives and the pose does not move.
 #     Cancels the Goal and latches a hold until reset_service is called. Nothing
@@ -65,7 +65,8 @@
 #   forward_grace_s: seven recorded drives moved 2 cm within 0.23 to 0.44 s of the
 #     command (2026-11-29). With the window, nothing is judged before 1.0 s.
 #   reverse_grace_s: room for the ESC's reverse sequence; not measured.
-#   min_command_mps: 0.08 is the slowest command known to move the car.
+#   min_command_mps: the Hardware interface drives any command above its
+#     dead-band (0.097 m/s) at 0.46 m/s or more, so 0.1 and up must move the car.
 #   covariance_warn: logged only; it reads 0 while the pose is frozen.
 #
 # cancel_actions: Nav2 actions whose Goals are cancelled when perception is
@@ -94,7 +95,7 @@ perception_watchdog:
       motion_window_s: 0.5
       forward_grace_s: 0.5
       reverse_grace_s: 1.5
-      min_command_mps: 0.07
+      min_command_mps: 0.1
     streams: [depth, odometry, occupancy_grid]
     depth:
       topic: /depth/camera_info
