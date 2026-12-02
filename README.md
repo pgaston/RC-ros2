@@ -9,6 +9,15 @@ ros2 run rc_hardware_control send_goal.py 2 0.5
 
 
 
+cd /mnt/nova_ssd/workspaces/isaac_ros-dev
+git status -sb                # expect speed-calibration, clean
+git worktree prune            # in case the reboot clears /tmp
+./start_workspace.sh          # then, in the container:
+source install/setup.bash
+ros2 launch rc_hardware_control rccarauto.launch.py
+
+
+
 # to do's
 X test simple driving
 - mesh
