@@ -41,9 +41,14 @@
                  behind the car, or odometry not moving on the bench) the
                  Recovery still counts and path following is retried; the
                  three-round limit is what bounds it. Without ForceSuccess a
-                 failed reverse aborts the Goal on the spot. -->
+                 failed reverse aborts the Goal on the spot.
+                 backup_dist is where the commanding stops, not where the
+                 car stops: the ESC coasts about 0.3 m at neutral (#28).
+                 0.25 here backed up 0.56 m (22 in) on the floor
+                 (2026-12-02), so 0.05 lands near 0.3 m. Revisit with a
+                 brake. -->
             <ForceSuccess>
-              <BackUp backup_dist="0.25" backup_speed="0.6" time_allowance="10"/>
+              <BackUp backup_dist="0.05" backup_speed="0.6" time_allowance="10"/>
             </ForceSuccess>
             <Wait wait_duration="2"/>
           </Sequence>
