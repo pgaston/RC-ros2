@@ -13,6 +13,9 @@ Interface (launch arguments):
   camera_reset              true: hardware-reset the camera before streaming.
                             The perception watchdog sets it on a start that
                             follows a start which never came up.
+  outdoor                   true: IR emitter off, so visual SLAM tracks every
+                            camera frame (30 Hz, not 15) and nvblox reads the
+                            camera's depth directly (#47).
 
 Run by the perception watchdog in rccarauto.launch.py (full stack), which
 restarts it when it stalls or exits, and included by perception_only.launch.py
@@ -24,7 +27,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, OpaqueFunction, RegisterEventHandler, TimerAction
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.utilities import perform_substitutions
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
@@ -53,9 +56,19 @@ CONTAINER_START_DELAY_S = 4.0
 EMITTER_OFF_INFRA1 = '/emitter_off/infra1/image_rect_raw'
 EMITTER_OFF_INFRA2 = '/emitter_off/infra2/image_rect_raw'
 EMITTER_ON_DEPTH = '/emitter_on/depth/image_rect_raw'
+# The camera's own depth, which nvblox reads outdoors where no frame is emitter-on.
+CAMERA_DEPTH = '/depth/image_rect_raw'
 
 
-def perception_nodes(camera_profile, obstacle_band_lower_edge, robot_frame, camera_reset=False):
+def by_mode(outdoor, if_outdoor, indoors):
+    """if_outdoor or indoors. outdoor is a bool or a substitution ('true'/'false' from a launch argument)."""
+    if isinstance(outdoor, bool):
+        return if_outdoor if outdoor else indoors
+    return PythonExpression([
+        repr(if_outdoor), ' if str(\'', outdoor, '\').lower() in (\'true\', \'1\') else ', repr(indoors)])
+
+
+def perception_nodes(camera_profile, obstacle_band_lower_edge, robot_frame, camera_reset=False, outdoor=False):
     """The four composable nodes: camera, splitter, visual SLAM, nvblox. Arguments may be plain values or substitutions."""
     camera = ComposableNode(
         package='realsense2_camera',
@@ -127,9 +140,16 @@ def perception_nodes(camera_profile, obstacle_band_lower_edge, robot_frame, came
             # frames to nvblox, each at half the camera rate. On the bench the
             # emitter also painted near returns on things close to the lens;
             # recheck that with the glare test from #5.
+            #
+            # Outdoors (outdoor:=true, #47) the emitter is off. Sunlight drowns
+            # its dots, and at 15 Hz visual SLAM's pose stepped 7 to 25 cm in a
+            # single frame on the patio and on grass (2026-12-02). With the
+            # emitter off every frame is emitter-off: the splitter passes all
+            # of them to visual SLAM, at 30 Hz, and none as depth, so nvblox
+            # reads the camera's depth directly.
             'depth_module.visual_preset': 3,
-            'depth_module.emitter_enabled': 1,
-            'depth_module.emitter_on_off': True,
+            'depth_module.emitter_enabled': ParameterValue(by_mode(outdoor, 0, 1), value_type=int),
+            'depth_module.emitter_on_off': ParameterValue(by_mode(outdoor, False, True), value_type=bool),
             'temporal_filter.enable': True,
             'spatial_filter.enable': False,
             'depth_qos': 'SENSOR_DATA',
@@ -218,6 +238,8 @@ def perception_nodes(camera_profile, obstacle_band_lower_edge, robot_frame, came
 
             # Visual SLAM gets every other camera frame (emitter-off only), so
             # frames are 67 ms apart at 15 Hz; this allows one and a half periods.
+            # Outdoors it gets every frame, 33 ms apart, and this allows a
+            # dropped frame or two.
             'image_jitter_threshold_ms': 100.0,
             'sync_matching_threshold_ms': 5.0,
             'num_cameras': 2,
@@ -299,7 +321,7 @@ def perception_nodes(camera_profile, obstacle_band_lower_edge, robot_frame, came
             'transform_lookup_buffer_duration_sec': 0.5,
         }],
         remappings=[
-            ('camera_0/depth/image', EMITTER_ON_DEPTH),
+            ('camera_0/depth/image', by_mode(outdoor, CAMERA_DEPTH, EMITTER_ON_DEPTH)),
             ('camera_0/depth/camera_info', '/depth/camera_info'),
             ('pose', '/visual_slam/tracking/vo_pose'),
         ],
@@ -335,9 +357,10 @@ def generate_launch_description():
     obstacle_band_lower_edge = LaunchConfiguration('obstacle_band_lower_edge')
     robot_frame = LaunchConfiguration('robot_frame')
     camera_reset = LaunchConfiguration('camera_reset')
+    outdoor = LaunchConfiguration('outdoor')
 
     camera, splitter, vslam, nvblox = perception_nodes(
-        camera_profile, obstacle_band_lower_edge, robot_frame, camera_reset)
+        camera_profile, obstacle_band_lower_edge, robot_frame, camera_reset, outdoor)
 
     # Republishes infra2's camera_info with the frame id visual SLAM expects.
     frame_rename_node = Node(
@@ -387,6 +410,8 @@ def generate_launch_description():
                               description='Frame visual SLAM tracks and nvblox clears around'),
         DeclareLaunchArgument('camera_reset', default_value='false',
                               description='Hardware-reset the camera before streaming'),
+        DeclareLaunchArgument('outdoor', default_value='false',
+                              description='IR emitter off: visual SLAM at 30 Hz, nvblox on the camera depth'),
         frame_rename_node,
         end_with_container,
         TimerAction(period=CONTAINER_START_DELAY_S, actions=[container]),

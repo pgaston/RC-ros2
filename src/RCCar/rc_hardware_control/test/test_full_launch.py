@@ -190,3 +190,22 @@ def test_a_slow_service_does_not_hold_up_teleop(nodes):
     bridge = params_of(nodes['rosbridge_websocket'])
     assert bridge['call_services_in_new_thread'] is True
     assert bridge['default_call_service_timeout'] > 0.0
+
+
+def watchdog_params(outdoor):
+    description = load('rccarauto.launch.py').generate_launch_description()
+    (dog,) = [n for n in description.entities
+              if isinstance(n, Node) and n.node_executable == 'perception_watchdog.py']
+    context = LaunchContext()
+    context.launch_configurations['outdoor'] = outdoor
+    return evaluate_parameters(context, dog._Node__parameters)[-1]
+
+
+@pytest.mark.parametrize('outdoor, glitch', [('false', 0.0), ('true', 0.3)])
+def test_outdoor_reaches_the_bring_up_and_the_glitch_tolerance(outdoor, glitch):
+    # #47: the emitter is a perception.launch.py argument; the watchdog
+    # tolerates a single pose glitch only outdoors.
+    p = watchdog_params(outdoor)
+    assert list(p['command']) == ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py',
+                                  f'outdoor:={outdoor}']
+    assert p['pose.max_glitch_m'] == pytest.approx(glitch)

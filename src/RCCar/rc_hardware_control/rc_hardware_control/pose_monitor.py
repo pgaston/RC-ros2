@@ -6,6 +6,10 @@ and more, froze, and settled 20 m off looking calm. So the pose itself is
 judged, by two rules:
 
 jump: a step between consecutive poses faster than max_speed_mps.
+  Outdoors (#47) visual SLAM's pose stepped 7 to 25 cm in a single frame with
+  the motion smooth on either side. With max_glitch_m set, one such step no
+  longer than that is tolerated as a glitch: held briefly, Goal and map kept.
+  A second within glitch_window_s, or a longer step, is still a jump.
 no motion: Nav2 is driving the car, and the pose moved less than min_motion_m
 over motion_window_s. It cannot tell a frozen pose from a car that is wedged,
 on blocks or unarmed, because nothing measures the wheels. Only when both
@@ -15,7 +19,7 @@ zero pauses a Goal, and a human driving needs no guard.
 import math
 from collections import deque
 from dataclasses import dataclass
-from typing import Optional
+from typing import NamedTuple, Optional
 
 # Frame-to-frame times shorter than this (or not advancing) are jitter, not speed.
 MIN_STEP_S = 0.05
@@ -31,6 +35,13 @@ class Limits:
     forward_grace_s: float = 0.5      # from the command to the first motion expected
     reverse_grace_s: float = 1.5      # reverse first runs the ESC's brake and tap sequence
     min_command_mps: float = 0.1      # slower commands are inside the ESC dead-band
+    max_glitch_m: float = 0.0         # longest single step tolerated as a glitch; 0 tolerates none
+    glitch_window_s: float = 10.0     # a second glitch within this is a jump
+
+
+class PoseFault(NamedTuple):
+    reason: str
+    tolerated: bool    # a glitch: hold briefly; otherwise restart perception
 
 
 class PoseMonitor:
@@ -47,6 +58,7 @@ class PoseMonitor:
         self._poses = deque()       # (now, position), for the last window
         self._driving_since: Optional[float] = None
         self._direction = 0
+        self._last_glitch: Optional[float] = None
 
     def command(self, source: str, speed: float, now: float) -> None:
         """Nav2's command ('nav') or what the car receives ('mux'). KeyError for another source."""
@@ -67,11 +79,11 @@ class PoseMonitor:
             self._direction = direction
             self._driving_since = now if direction else None
 
-    def odometry(self, stamp: float, x: float, y: float, z: float, now: float) -> Optional[str]:
-        """A pose. Why it is a jump, or None."""
+    def odometry(self, stamp: float, x: float, y: float, z: float, now: float) -> Optional[PoseFault]:
+        """A pose. What is wrong with it, or None."""
         position = (x, y, z)
         if not all(math.isfinite(v) for v in position):
-            return 'pose is not finite'
+            return PoseFault('pose is not finite', False)
         previous, self._last = self._last, (stamp, position)
         self._poses.append((now, position))
         while self._poses and now - self._poses[0][0] > 2.0 * self._limits.motion_window_s:
@@ -80,9 +92,15 @@ class PoseMonitor:
             return None
         step = math.dist(position, previous[1])
         speed = step / max(stamp - previous[0], MIN_STEP_S)
-        if speed > self._limits.max_speed_mps:
-            return f'pose jumped {step:.2f} m ({speed:.1f} m/s)'
-        return None
+        if speed <= self._limits.max_speed_mps:
+            return None
+        reason = f'pose jumped {step:.2f} m ({speed:.1f} m/s)'
+        if step > self._limits.max_glitch_m:
+            return PoseFault(reason, False)
+        if self._last_glitch is not None and now - self._last_glitch <= self._limits.glitch_window_s:
+            return PoseFault(f'{reason}, the second within {self._limits.glitch_window_s:g} s', False)
+        self._last_glitch = now
+        return PoseFault(reason, True)
 
     def no_motion(self, now: float) -> Optional[str]:
         """Why the car looks driven but not moving, or None."""

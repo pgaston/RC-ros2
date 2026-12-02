@@ -256,3 +256,32 @@ def test_a_perception_restart_does_not_release_the_latch(dog):
     dog.heard('grid', now=16.0)
     d = dog.decide(now=16.1)
     assert d.hold and d.status.startswith('latched')
+
+
+def test_a_glitch_holds_briefly_without_cancelling_or_restarting(dog):
+    healthy_at(dog, 10.0)
+    assert dog.decide(now=10.0).status == 'healthy'
+    dog.glitched('pose jumped 0.12 m (1.8 m/s)', now=10.0)
+    d = dog.decide(now=10.05)
+    assert d.hold and not d.stop and not d.cancel_goals and not d.start
+    assert d.status.startswith('glitch: pose jumped 0.12 m')
+    dog.heard('depth', 11.1)
+    dog.heard('grid', 11.1)
+    d = dog.decide(now=11.1)
+    assert not d.hold and d.status == 'healthy'
+
+
+def test_a_glitch_before_perception_came_up_is_ignored(dog):
+    dog.started(now=0.0)
+    dog.glitched('pose jumped 0.12 m (1.8 m/s)', now=0.5)
+    healthy_at(dog, 1.0)
+    assert dog.decide(now=1.0).status == 'healthy'
+
+
+def test_a_jump_during_a_glitch_hold_still_restarts(dog):
+    healthy_at(dog, 10.0)
+    dog.decide(now=10.0)
+    dog.glitched('pose jumped 0.12 m (1.8 m/s)', now=10.0)
+    dog.jumped('pose jumped 0.50 m (7.5 m/s)')
+    d = dog.decide(now=10.1)
+    assert d.stop and d.cancel_goals

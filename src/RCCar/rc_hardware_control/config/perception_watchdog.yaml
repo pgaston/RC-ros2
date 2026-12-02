@@ -38,6 +38,8 @@
 #     a few seconds after the first frames.
 #   restart_delay_s 3.0: after the bring-up has exited, before the next start;
 #     time for a re-enumerating camera to settle.
+#   glitch_hold_s 1.0: the hold after a pose glitch the pose monitor tolerates
+#     (pose.max_glitch_m, #47); the Goal is kept and resumes after it.
 #   stop_timeout_s 10.0: SIGINT to the bring-up and everything it started,
 #     SIGKILL to whatever is still alive after this. ros2 launch escalates to
 #     SIGTERM after 5 s by itself; a container stuck in the driver may ignore
@@ -67,6 +69,11 @@
 #   reverse_grace_s: room for the ESC's reverse sequence; not measured.
 #   min_command_mps: the Hardware interface drives any command above its
 #     dead-band (0.097 m/s) at 0.46 m/s or more, so 0.1 and up must move the car.
+#   max_glitch_m, glitch_window_s (#47): outdoors visual SLAM's pose stepped
+#     7 to 25 cm in single frames with the motion smooth either side. One step
+#     no longer than max_glitch_m holds the car for glitch_hold_s, keeping the
+#     Goal and the map; a second within glitch_window_s, or a longer one, is a
+#     jump. 0 tolerates none, as indoors.
 #   covariance_warn: logged only; it reads 0 while the pose is frozen.
 #
 # cancel_actions: Nav2 actions whose Goals are cancelled when perception is
@@ -74,7 +81,7 @@
 #   at the origin, so a Goal in odom would then point somewhere else.
 perception_watchdog:
   ros__parameters:
-    command: [ros2, launch, rc_hardware_control, perception.launch.py]
+    # command: rccarauto.launch.py sets it, to pass outdoor:=<value> to perception.launch.py.
     camera_reset_argument: camera_reset:=true
     hold_topic: /cmd_vel_hold
     status_topic: /perception/status
@@ -82,6 +89,7 @@ perception_watchdog:
     restart_after_s: 5.0
     startup_grace_s: 45.0
     restart_delay_s: 3.0
+    glitch_hold_s: 1.0
     stop_timeout_s: 10.0
     cancel_actions: [/navigate_to_pose]
     reset_service: /perception/reset
@@ -96,6 +104,8 @@ perception_watchdog:
       forward_grace_s: 0.5
       reverse_grace_s: 1.5
       min_command_mps: 0.1
+      max_glitch_m: 0.0      # rccarauto.launch.py sets 0.3 with outdoor:=true
+      glitch_window_s: 10.0
     streams: [depth, odometry, occupancy_grid]
     depth:
       topic: /depth/camera_info

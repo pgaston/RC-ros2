@@ -67,6 +67,46 @@ def test_the_emitter_alternates_frame_by_frame(nodes):
     assert p['depth_module.emitter_on_off'] is True
 
 
+def outdoor_nodes(value):
+    """Nodes with outdoor given as a launch argument string, evaluated in a context."""
+    from launch.substitutions import LaunchConfiguration
+    module = load_perception_module()
+    context = LaunchContext()
+    context.launch_configurations['outdoor'] = value
+    nodes = module.perception_nodes('848x480x30', 0.06, 'base_footprint', False, LaunchConfiguration('outdoor'))
+    return module, context, dict(zip(('camera', 'splitter', 'vslam', 'nvblox'), nodes))
+
+
+def remaps_in(node, context):
+    def text(name):
+        return name if isinstance(name, str) else ''.join(s.perform(context) for s in name)
+    return {text(src): text(dst) for src, dst in node.remappings}
+
+
+@pytest.mark.parametrize('value', ['true', 'True', '1'])
+def test_outdoors_the_emitter_is_off_and_nvblox_reads_the_camera_depth(value):
+    # #47: every frame is emitter-off, so the splitter passes all of them to
+    # visual SLAM (30 Hz) and none as depth.
+    module, context, nodes = outdoor_nodes(value)
+    (camera,) = evaluate_parameters(context, nodes['camera'].parameters)
+    assert camera['depth_module.emitter_enabled'] == 0
+    assert camera['depth_module.emitter_on_off'] is False
+    remaps = remaps_in(nodes['nvblox'], context)
+    assert remaps['camera_0/depth/image'] == module.CAMERA_DEPTH
+    assert remaps_in(nodes['camera'], context)['/camera/depth/image_rect_raw'] == module.CAMERA_DEPTH
+    vslam = remaps_in(nodes['vslam'], context)
+    assert vslam['visual_slam/image_0'] == module.EMITTER_OFF_INFRA1
+
+
+def test_outdoor_false_is_the_indoor_setup():
+    module, context, nodes = outdoor_nodes('false')
+    (camera,) = evaluate_parameters(context, nodes['camera'].parameters)
+    assert camera['depth_module.emitter_enabled'] == 1
+    assert camera['depth_module.emitter_on_off'] is True
+    remaps = remaps_in(nodes['nvblox'], context)
+    assert remaps['camera_0/depth/image'] == module.EMITTER_ON_DEPTH
+
+
 def test_visual_slam_tracks_emitter_off_infra_and_nvblox_maps_emitter_on_depth(nodes):
     splitter = remap_table(nodes['splitter'])
     vslam = remap_table(nodes['vslam'])
@@ -122,7 +162,8 @@ def test_launch_declares_the_interface_arguments():
         e.name for e in module.generate_launch_description().entities
         if isinstance(e, DeclareLaunchArgument)
     }
-    assert declared == {'camera_profile', 'obstacle_band_lower_edge', 'robot_frame', 'camera_reset'}
+    assert declared == {'camera_profile', 'obstacle_band_lower_edge', 'robot_frame', 'camera_reset',
+                        'outdoor'}
 
 
 def test_the_camera_is_not_reset_unless_asked(nodes):

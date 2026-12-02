@@ -6,11 +6,17 @@ from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDes
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node, SetRemap
 from launch_ros.substitutions import FindPackagePrefix, FindPackageShare
 from launch_ros.parameter_descriptions import ParameterValue
 from nav2_common.launch import RewrittenYaml
+
+
+# Outdoors (#47) visual SLAM's pose stepped up to 0.25 m in one frame (grass,
+# 2026-12-02); a single step up to this is held briefly instead of restarting
+# perception. Indoors none is tolerated (#25).
+OUTDOOR_MAX_GLITCH_M = 0.3
 
 
 def ui_actions(context):
@@ -125,8 +131,11 @@ def generate_launch_description():
     # (camera_profile, obstacle_band_lower_edge, robot_frame) keep their
     # defaults; to override one, append name:=value to the watchdog's command.
     # camera_reset is the watchdog's own: it adds it after a start that never
-    # came up.
+    # came up. outdoor:=true reaches the bring-up through the command and also
+    # lets the watchdog tolerate a single pose glitch (#47).
     # Respawned if it dies; the bring-up it ran is stopped with it.
+    outdoor = LaunchConfiguration('outdoor')
+    outdoor_is_true = ["str('", outdoor, "').lower() in ('true', '1')"]
     perception_watchdog_node = Node(
         package='rc_hardware_control',
         executable='perception_watchdog.py',
@@ -136,7 +145,12 @@ def generate_launch_description():
         respawn_delay=2.0,
         parameters=[PathJoinSubstitution([
             FindPackageShare('rc_hardware_control'), 'config', 'perception_watchdog.yaml'
-        ])],
+        ]), {
+            'command': ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py',
+                        ['outdoor:=', outdoor]],
+            'pose.max_glitch_m': ParameterValue(PythonExpression(
+                [f'{OUTDOOR_MAX_GLITCH_M} if ', *outdoor_is_true, ' else 0.0']), value_type=float),
+        }],
     )
 
     # 6. Foxglove
@@ -406,6 +420,8 @@ def generate_launch_description():
                               description='Serve the iPad UI (Vizanti) on port 5000'),
         DeclareLaunchArgument('foxglove', default_value='false',
                               description='Run foxglove_bridge on port 8765'),
+        DeclareLaunchArgument('outdoor', default_value='false',
+                              description='Outdoor perception (#47): IR emitter off, one pose glitch tolerated'),
         OpaqueFunction(function=ui_actions),
         robot_state_publisher_node,
         control_node,

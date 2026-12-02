@@ -56,7 +56,9 @@ source install/setup.bash
 ros2 launch rc_hardware_control rccarauto.launch.py
 ```
 
-For camera work with the car still, `perception_only.launch.py` starts only the URDF and the Perception bring-up. Its arguments are `camera_profile` (848x480x30), `obstacle_band_lower_edge` in metres above the robot frame, `robot_frame` (base_footprint), and `camera_reset` (false; the Perception watchdog sets it after a start that never came up); they can be given on either launch's command line.
+For camera work with the car still, `perception_only.launch.py` starts only the URDF and the Perception bring-up. Its arguments are `camera_profile` (848x480x30), `obstacle_band_lower_edge` in metres above the robot frame, `robot_frame` (base_footprint), `camera_reset` (false; the Perception watchdog sets it after a start that never came up), and `outdoor` (false); they can be given on either launch's command line.
+
+Outdoors, launch with `outdoor:=true` (#47). The IR emitter is off, so visual SLAM tracks every camera frame (30 Hz instead of 15) and nvblox reads the camera's depth directly. The Perception watchdog also tolerates one pose step of up to 0.3 m: it holds the car for a second and keeps the Goal and the map, instead of restarting perception. A second step within 10 s, or a longer one, still restarts it. Indoors none is tolerated.
 
 ## Planning, Arrival, Stuck and Recovery
 
