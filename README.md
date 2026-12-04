@@ -383,11 +383,11 @@ Features:
 - leverage nVidia stack as much as possible (via the NVidia docker setup for Jetson (Orin) Nano/x86)
 - WebRTC
 
-![general architecture](image.png)
+![general architecture](docs/images/architecture.png)
 
-![stream robot video to user](image-1.png)
+![stream robot video to user](docs/images/video-streaming.png)
 
-![camera processing pipeline](image-2.png)
+![camera processing pipeline](docs/images/camera-pipeline.png)
 
 [isaac ROS base page](https://nvidia-isaac-ros.github.io/v/release-3.2/index.html)
 
