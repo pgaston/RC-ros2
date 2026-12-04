@@ -97,6 +97,10 @@ RUN apt update && apt install -y \
     ros-humble-teleop-twist-keyboard \
     ros-humble-tf2-ros
 
+# Unitree L2 lidar driver (src/unilidar_sdk2, scripts/fetch_unilidar.sh) needs PCL.
+# Its own layer so adding it reuses the cached layers above.
+RUN apt update && apt install -y ros-humble-pcl-conversions libpcl-dev
+
 #     ros-humble-jetson-stats \
 
 
