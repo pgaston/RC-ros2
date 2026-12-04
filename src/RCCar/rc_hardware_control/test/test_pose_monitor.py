@@ -6,7 +6,7 @@ import pathlib
 
 import pytest
 
-from rc_hardware_control.pose_monitor import Limits, PoseMonitor
+from rc_hardware_control.pose_monitor import Limits, PoseFault, PoseMonitor
 
 DATA = pathlib.Path(__file__).resolve().parent / 'data'
 
@@ -67,13 +67,13 @@ def test_silent_commands_do_not_count_as_driving():
 def test_a_jump_is_caught_on_the_pose_that_jumps():
     monitor = PoseMonitor()
     assert monitor.odometry(0.0, 1.02, 0.0, 0.0, 0.0) is None
-    assert 'jumped' in monitor.odometry(0.067, -0.63, 0.0, 0.0, 0.067)
+    assert 'jumped' in monitor.odometry(0.067, -0.63, 0.0, 0.0, 0.067).reason
 
 
 def test_the_jump_seen_in_issue_25_is_caught_if_it_was_one_frame():
     monitor = PoseMonitor()
     monitor.odometry(0.0, 0.76, 0.0, 0.0, 0.0)
-    assert 'jumped' in monitor.odometry(0.067, 0.90, 0.0, 0.0, 0.067)
+    assert 'jumped' in monitor.odometry(0.067, 0.90, 0.0, 0.0, 0.067).reason
 
 
 def test_a_dropped_frame_is_not_a_jump():
@@ -109,7 +109,8 @@ def replay(name):
             continue
         v = [float(a) for a in values]
         if kind == 'odom':
-            reasons = (monitor.odometry(v[1], v[2], v[3], v[4], v[0]), monitor.no_motion(v[0]))
+            fault = monitor.odometry(v[1], v[2], v[3], v[4], v[0])
+            reasons = (fault and fault.reason, monitor.no_motion(v[0]))
             trips += [(v[0], r) for r in reasons if r]
         else:
             monitor.command(kind, v[1], v[0])
@@ -127,3 +128,36 @@ def test_the_recorded_good_drives_do_not_trip(name):
 def test_the_covered_camera_trips_before_the_pose_is_lost():
     trips, _ = replay('covered_camera')
     assert 65.8 <= trips[0][0] <= 66.1 and 'jumped' in trips[0][1], trips[:3]
+
+
+def step_after_smooth_drive(monitor, step, start=0.0):
+    """Five smooth frames at 0.75 m/s, then one frame that steps by step metres."""
+    x, t = 0.0, start
+    for _ in range(5):
+        assert monitor.odometry(t, x, 0.0, 0.0, t) is None
+        x, t = x + 0.05, t + 0.067
+    return monitor.odometry(t, x - 0.05 + step, 0.0, 0.0, t)
+
+
+def test_without_glitch_tolerance_every_jump_restarts():
+    fault = step_after_smooth_drive(PoseMonitor(), 0.12)
+    assert fault == PoseFault('pose jumped 0.12 m (1.8 m/s)', False)
+
+
+@pytest.mark.parametrize('step', [0.12, 0.15, 0.25])   # patio sun and shade, grass (#47)
+def test_one_outdoor_sized_step_is_a_tolerated_glitch(step):
+    fault = step_after_smooth_drive(PoseMonitor(Limits(max_glitch_m=0.3)), step)
+    assert fault.tolerated and 'jumped' in fault.reason
+
+
+def test_a_step_longer_than_max_glitch_is_a_jump():
+    fault = step_after_smooth_drive(PoseMonitor(Limits(max_glitch_m=0.3)), 0.5)
+    assert not fault.tolerated
+
+
+def test_a_second_glitch_within_the_window_is_a_jump_and_one_after_it_is_not():
+    monitor = PoseMonitor(Limits(max_glitch_m=0.3, glitch_window_s=10.0))
+    assert step_after_smooth_drive(monitor, 0.12).tolerated
+    second = step_after_smooth_drive(monitor, 0.12, start=5.0)
+    assert not second.tolerated and 'second within 10 s' in second.reason
+    assert step_after_smooth_drive(monitor, 0.12, start=20.0).tolerated

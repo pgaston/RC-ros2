@@ -58,6 +58,10 @@ PwmMotorController::Config parse_motor(const Params & p, std::set<std::string> &
   c.neutral_pulse_ms = read_param(p, "neutral_pulse_us", c.neutral_pulse_ms * 1000.0, consumed) / 1000.0;
   c.max_pulse_ms = read_param(p, "max_pulse_us", c.max_pulse_ms * 1000.0, consumed) / 1000.0;
   c.max_wheel_speed_rad_s = read_param(p, "max_wheel_speed_rad_s", c.max_wheel_speed_rad_s, consumed);
+  c.min_wheel_speed_rad_s = read_param(p, "min_wheel_speed_rad_s", c.min_wheel_speed_rad_s, consumed);
+  c.max_reverse_wheel_speed_rad_s =
+    read_param(p, "max_reverse_wheel_speed_rad_s", c.max_reverse_wheel_speed_rad_s, consumed);
+  c.reverse_max_output = read_param(p, "reverse_max_output", c.reverse_max_output, consumed);
   c.input_deadband_rad_s = read_param(p, "input_deadband_rad_s", c.input_deadband_rad_s, consumed);
   c.forward_offset = read_param(p, "forward_offset", c.forward_offset, consumed);
   c.reverse_offset = read_param(p, "reverse_offset", c.reverse_offset, consumed);

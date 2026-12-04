@@ -4,6 +4,19 @@ cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
 source ./source_dev.sh && source install/setup.bash 
 ros2 launch rc_hardware_control rccarauto.launch.py
 
+ros2 run rc_hardware_control send_goal.py 1.2
+ros2 run rc_hardware_control send_goal.py 2 0.5
+
+
+
+cd /mnt/nova_ssd/workspaces/isaac_ros-dev
+git status -sb                # expect speed-calibration, clean
+git worktree prune            # in case the reboot clears /tmp
+./start_workspace.sh          # then, in the container:
+source install/setup.bash
+ros2 launch rc_hardware_control rccarauto.launch.py
+
+
 
 # to do's
 X test simple driving
@@ -235,7 +248,8 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 #     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.40
 #   then http://localhost:5000. The page always asks for 9090, so keep the numbers.
 #   Goal: touch the Goal icon, then tap the map. STOP cancels the Goal, and does not outrank a
-#   joystick being held. The layout is config/vizanti_layout.json; a browser that has opened the
+#   joystick being held. RESET releases the watchdog's latch (#25): check the car first.
+#   The layout is config/vizanti_layout.json; a browser that has opened the
 #   page before keeps its own copy (clear the site data to get the repo's).
 #   No password on 5000 or 9090: trusted networks only.
 # ROS traffic (DDS) never leaves the Jetson: the container's Fast DDS profile keeps UDP on

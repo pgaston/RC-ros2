@@ -36,7 +36,7 @@ rc_hardware_control/
 The ros2_control block in the URDF is the plugin's whole interface. Every parameter there is read and the plugin warns about any it does not recognise. The ESC calibration (offsets, output cap, dead-band, pulse widths, arming and direction-change dwells) lives only there.
 
 - `steering_joint`: position command in radians. 0 maps to `neutral_pulse_us`; `min_angle` and `max_angle` map to `min_pulse_us` and `max_pulse_us`.
-- `traction_joint`: velocity command in rear-wheel rad/s from the Steering controller. `max_wheel_speed_rad_s` maps that linearly onto the ESC output band between `forward_offset` and `max_output`.
+- `traction_joint`: velocity command in rear-wheel rad/s from the Steering controller. `max_wheel_speed_rad_s` maps that linearly onto the ESC output band between `forward_offset` and `max_output`; reverse has its own line (`max_reverse_wheel_speed_rad_s`, `reverse_offset`, `reverse_max_output`). A command above the dead-band but below `min_wheel_speed_rad_s` drives at that speed.
 
 There is no feedback. The state interfaces echo the command and `steer_bot_hardware.yaml` sets `open_loop: true`.
 
@@ -56,11 +56,13 @@ source install/setup.bash
 ros2 launch rc_hardware_control rccarauto.launch.py
 ```
 
-For camera work with the car still, `perception_only.launch.py` starts only the URDF and the Perception bring-up. Its arguments are `camera_profile` (848x480x30), `obstacle_band_lower_edge` in metres above the robot frame, `robot_frame` (base_footprint), and `camera_reset` (false; the Perception watchdog sets it after a start that never came up); they can be given on either launch's command line.
+For camera work with the car still, `perception_only.launch.py` starts only the URDF and the Perception bring-up. Its arguments are `camera_profile` (848x480x30), `obstacle_band_lower_edge` in metres above the robot frame, `robot_frame` (base_footprint), `camera_reset` (false; the Perception watchdog sets it after a start that never came up), and `outdoor` (false); they can be given on either launch's command line.
+
+Outdoors, launch with `outdoor:=true` (#47). The IR emitter is off, so visual SLAM tracks every camera frame (30 Hz instead of 15) and nvblox reads the camera's depth directly. The Perception watchdog also tolerates one pose step of up to 0.3 m: it holds the car for a second and keeps the Goal and the map, instead of restarting perception. A second step within 10 s, or a longer one, still restarts it. Indoors none is tolerated.
 
 ## Planning, Arrival, Stuck and Recovery
 
-The planner is Smac Hybrid with the DUBIN motion model, so every plan is forward only. Arrival is being within one car length of the Goal with heading ignored; the tolerance latches once met. The car is Stuck when it has not moved 10 cm in 15 s. Path-following failure, Stuck included, runs a Recovery from `behavior_trees/navigate_to_pose_car_like.xml`: settle for a second, reverse 25 cm at 0.10 m/s, pause two seconds, and carry on with the plan the tree has been recomputing at 1 Hz all along. Three Recoveries, then the Goal aborts. Planning failure aborts at once, so a Goal in a wall never moves the car. There is no spin, no drive-on-heading and no assisted teleop. `rccarauto.launch.py` rewrites the Nav2 params file so the behaviour tree parameter points at the installed tree.
+The planner is Smac Hybrid with the DUBIN motion model, so every plan is forward only. Arrival is being within one car length of the Goal with heading ignored; the tolerance latches once met. The car is Stuck when it has not moved 10 cm in 15 s. Path-following failure, Stuck included, runs a Recovery from `behavior_trees/navigate_to_pose_car_like.xml`: settle for a second, reverse at 0.6 m/s for 5 cm, which with the ESC coast (#28) is about 30 cm, pause two seconds, and carry on with the plan the tree has been recomputing at 1 Hz all along. Three Recoveries, then the Goal aborts. Planning failure aborts at once, so a Goal in a wall never moves the car. There is no spin, no drive-on-heading and no assisted teleop. `rccarauto.launch.py` rewrites the Nav2 params file so the behaviour tree parameter points at the installed tree.
 
 ## Velocity mux and teleop
 
@@ -70,10 +72,10 @@ Teleop is the Foxglove Teleop panel publishing `geometry_msgs/Twist` on `/cmd_ve
 
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/cmd_vel_teleop \
-  -p speed:=0.115
+  -p speed:=0.6
 ```
 
-Teleop sends m/s, and the hardware plugin turns that into ESC throttle with the traction calibration in `description/description.urdf.xacro`. The panel's default ±1 m/s lands on the 0.40 cap both ways. For a gentle 0.3 forward and −0.1 reverse throttle, the up button sends 0.115 m/s and the down button −0.084 m/s; `scripts/isaac_ros.json` (workspace root) is a Foxglove layout with those values. Recompute them if `forward_offset`, `reverse_offset`, `max_output` or `max_wheel_speed_rad_s` change. The keyboard has one speed for both directions, so with `speed:=0.115` reverse is about −0.12 throttle.
+Teleop sends real m/s, and the hardware plugin turns that into ESC throttle with the traction calibration in `description/description.urdf.xacro` (#27). Below 0.097 m/s the ESC is held neutral, from there to 0.46 m/s the car drives at 0.46 m/s, the slowest it can, and one PCA9685 step is about 0.13 m/s. The keyboard's `speed:=0.6` and the Foxglove layout `scripts/isaac_ros.json` (0.6 m/s forward, 0.7 m/s reverse) send the same forward pulse as Nav2's cap. `test_speed_calibration.py` ties the calibration, Nav2, the Recovery and the Perception watchdog together.
 
 To drive the car from a script on the bench, publish to the teleop topic so the mux passes it through:
 

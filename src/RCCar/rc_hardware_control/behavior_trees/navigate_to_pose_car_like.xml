@@ -34,16 +34,21 @@
                  its 0.5 s timeout after the Path follower stops; a reverse
                  started inside that window is chopped by them. Let it drain. -->
             <Wait wait_duration="1"/>
-            <!-- backup_speed stays under the 0.115 m/s debugging cap; the
+            <!-- backup_speed stays within the 0.6 m/s debugging cap; the
                  behaviour publishes on /cmd_vel directly, not through the
                  velocity smoother, so the cap here is the only one.
                  The reverse is best effort: if it is cut short (something
                  behind the car, or odometry not moving on the bench) the
                  Recovery still counts and path following is retried; the
                  three-round limit is what bounds it. Without ForceSuccess a
-                 failed reverse aborts the Goal on the spot. -->
+                 failed reverse aborts the Goal on the spot.
+                 backup_dist is where the commanding stops, not where the
+                 car stops: the ESC coasts about 0.3 m at neutral (#28).
+                 0.25 here backed up 0.56 m (22 in) on the floor
+                 (2026-12-02), so 0.05 lands near 0.3 m. Revisit with a
+                 brake. -->
             <ForceSuccess>
-              <BackUp backup_dist="0.25" backup_speed="0.10" time_allowance="10"/>
+              <BackUp backup_dist="0.05" backup_speed="0.6" time_allowance="10"/>
             </ForceSuccess>
             <Wait wait_duration="2"/>
           </Sequence>
