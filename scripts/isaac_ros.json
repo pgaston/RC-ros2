@@ -47,10 +47,10 @@
     "Teleop!4k2l8v": {
       "topic": "/cmd_vel_teleop",
       "publishRate": 10,
-      "upButton": { "field": "linear-x", "value": 0.115 },
-      "downButton": { "field": "linear-x", "value": -0.084 },
-      "leftButton": { "field": "angular-z", "value": 1 },
-      "rightButton": { "field": "angular-z", "value": -1 }
+      "upButton": { "field": "linear-x", "value": 0.6 },
+      "downButton": { "field": "linear-x", "value": -0.7 },
+      "leftButton": { "field": "angular-z", "value": 5.2 },
+      "rightButton": { "field": "angular-z", "value": -5.2 }
     }
   },
   "Diagnostics!gpu_monitor": {

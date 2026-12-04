@@ -35,12 +35,20 @@ public:
   struct Config {
     // Unit contract at the seam: the command is rear-wheel angular velocity
     // in rad/s, as emitted by the bicycle steering controller (v / wheel_radius).
-    double max_wheel_speed_rad_s = 10.0;   // command that reaches max_output. PLACEHOLDER until measured.
+    double max_wheel_speed_rad_s = 10.0;   // forward command that reaches max_output
     double input_deadband_rad_s = 0.01;    // |command| below this is neutral
 
+    // Slowest speed the drivetrain holds. A command above the dead-band but
+    // below this drives at this speed. 0 = no floor.
+    double min_wheel_speed_rad_s = 0.0;
+
+    // Reverse end of the line; <= 0 takes the forward value.
+    double max_reverse_wheel_speed_rad_s = 0.0;  // speed that reaches reverse_max_output
+    double reverse_max_output = 0.0;             // reverse throttle cap, as a magnitude
+
     // Throttle fractions in [-1, 1] of the pulse range either side of neutral.
-    double forward_offset = 0.18;   // first fraction that makes the ESC move forward
-    double reverse_offset = -0.18;  // first fraction that makes the ESC move backward
+    double forward_offset = 0.18;   // where the forward speed line crosses zero
+    double reverse_offset = -0.18;  // where the reverse speed line crosses zero
     double max_output = 0.40;       // absolute cap; reached at max_wheel_speed_rad_s
 
     double min_pulse_ms = 1.0;
@@ -95,7 +103,8 @@ public:
   void update(double dt);
 
   double get_duty_cycle() const { return current_duty_cycle_; }  // pulse width, ms
-  // Wheel speed the module believes it is producing: the command, or 0 while
+  // Wheel speed the module believes it is producing: the command (raised to
+  // min_wheel_speed_rad_s), or 0 while
   // neutral, arming, or changing direction. There is no encoder; this is an
   // echo, and the steering controller is configured open_loop accordingly.
   double get_velocity() const;

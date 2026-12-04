@@ -142,6 +142,33 @@ TEST(Throttle, CalibrationFromConfigNotConstants)
   EXPECT_NEAR(duty_for(m, 20.0), 1.52 + 0.50 * 0.40, 1e-9);
 }
 
+TEST(Throttle, ACommandBelowTheSlowestSpeedDrivesAtTheSlowestSpeed)
+{
+  PwmMotorController::Config c;
+  c.input_deadband_rad_s = 1.0;
+  c.min_wheel_speed_rad_s = 5.0;
+  PwmMotorController m = armed(c);
+  EXPECT_DOUBLE_EQ(duty_for(m, 0.9), 1.5);                   // dead-band: no motion
+  EXPECT_NEAR(duty_for(m, 1.0), 1.5 + 0.29 * 0.5, 1e-9);     // lifted to 5 rad/s
+  EXPECT_DOUBLE_EQ(m.get_velocity(), 5.0);                   // and the echo says so
+  EXPECT_NEAR(duty_for(m, 7.5), 1.5 + 0.345 * 0.5, 1e-9);    // above the floor: unchanged
+}
+
+TEST(Throttle, ReverseHasItsOwnLine)
+{
+  PwmMotorController::Config c;
+  c.reverse_offset = -0.05;
+  c.reverse_max_output = 0.15;
+  c.max_reverse_wheel_speed_rad_s = 20.0;
+  PwmMotorController m = armed(c);
+  EXPECT_NEAR(duty_for(m, 10.0), 1.5 + 0.40 * 0.5, 1e-9);    // forward unchanged
+  m.set_command(-10.0);
+  step(m, 1.5);
+  ASSERT_EQ(m.get_state(), State::REVERSE);
+  EXPECT_NEAR(m.get_duty_cycle(), 1.5 - 0.10 * 0.5, 1e-9);   // half way from 0.05 to 0.15
+  EXPECT_NEAR(duty_for(m, -40.0), 1.5 - 0.15 * 0.5, 1e-9);   // clamped at its own cap
+}
+
 TEST(Watchdog, DisabledByDefaultSoTheMuxOwnsSilence)
 {
   PwmMotorController m = armed();

@@ -29,8 +29,8 @@ class BicycleTestNode(Node):
     def test_callback(self):
         current_time = time.time() - self.start_time
         
-        max_speed = 0.15  # m/s, well under the Nav2 debugging cap
-        max_angular = 0.8  # Maximum angular velocity
+        max_speed = 0.75  # m/s
+        max_angular = 4.0  # Maximum angular velocity
         
         # Test sequence phases
         if current_time < 3.0:

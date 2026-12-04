@@ -19,3 +19,8 @@ __pycache__/
 
 # Run evidence: the container's ~/.ros, bind-mounted out (docker/.isaac_ros_dev-dockerargs)
 runs/
+
+# Scratch output from debugging sessions (launch logs, topic/node dumps, tf frames)
+*.log
+frames_*.gv
+frames_*.pdf

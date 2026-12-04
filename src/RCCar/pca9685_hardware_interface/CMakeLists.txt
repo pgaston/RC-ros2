@@ -74,6 +74,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_pca9685_pure
     test/test_servo_mapping.cpp
     test/test_pwm_motor_controller.cpp
+    test/test_pwm_ticks.cpp
     src/pwm_motor_controller.cpp
   )
   target_include_directories(test_pca9685_pure PRIVATE ${PROJECT_SOURCE_DIR}/include)

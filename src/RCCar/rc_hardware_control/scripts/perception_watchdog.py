@@ -18,8 +18,10 @@ SIGKILL) and started again. Every state change goes to the status topic as
 
 It also judges the pose (pose_monitor.py, #25), because visual SLAM reports
 tracking through a lost pose. A pose that jumps gets Goals cancelled and
-perception restarted. Nav2 driving without the pose moving gets Goals cancelled
-and the car held, 'latched', until reset_service (std_srvs/Trigger) is called.
+perception restarted, unless it is a glitch the monitor tolerates (outdoors,
+#47): then the car is held for glitch_hold_s and the Goal kept. Nav2 driving
+without the pose moving gets Goals cancelled and the car held, 'latched',
+until reset_service (std_srvs/Trigger) is called.
 Odometry covariance over covariance_warn is only logged.
 
 A start that follows a start which never came up appends camera_reset_argument
@@ -28,7 +30,7 @@ wedged by a USB reset failed every plain restart.
 
 Parameters (see config/perception_watchdog.yaml for the values and why):
   command, camera_reset_argument, hold_topic, status_topic, tick_rate_hz, stop_timeout_s,
-  restart_after_s, startup_grace_s, restart_delay_s, cancel_actions,
+  restart_after_s, startup_grace_s, restart_delay_s, glitch_hold_s, cancel_actions,
   reset_service, command_topic (the mux output), nav_topic (Nav2's), odometry_topic,
   pose.<limit> (see pose_monitor.Limits), covariance_warn,
   streams (list of names), and per stream <name>.topic, <name>.type, <name>.timeout_s.
@@ -77,6 +79,7 @@ class PerceptionWatchdog(Node):
         self.declare_parameter('restart_after_s', defaults.restart_after_s)
         self.declare_parameter('startup_grace_s', defaults.startup_grace_s)
         self.declare_parameter('restart_delay_s', defaults.restart_delay_s)
+        self.declare_parameter('glitch_hold_s', defaults.glitch_hold_s)
         self.declare_parameter('cancel_actions', ['/navigate_to_pose'])
         self.declare_parameter('streams', list(DEFAULT_STREAMS))
 
@@ -100,6 +103,7 @@ class PerceptionWatchdog(Node):
             restart_after_s=self.get_parameter('restart_after_s').value,
             startup_grace_s=self.get_parameter('startup_grace_s').value,
             restart_delay_s=self.get_parameter('restart_delay_s').value,
+            glitch_hold_s=self.get_parameter('glitch_hold_s').value,
         ))
         self._process = SupervisedProcess(
             self.get_parameter('command').value, self.get_parameter('stop_timeout_s').value)
@@ -144,11 +148,15 @@ class PerceptionWatchdog(Node):
 
     def _on_odometry(self, msg):
         p, s = msg.pose.pose.position, msg.header.stamp
-        jump = self._pose.odometry(s.sec + s.nanosec * 1e-9, p.x, p.y, p.z, time.monotonic())
+        now = time.monotonic()
+        fault = self._pose.odometry(s.sec + s.nanosec * 1e-9, p.x, p.y, p.z, now)
         if not self._policy.judging_pose:
             return
-        if jump is not None:
-            self._policy.jumped(jump)
+        if fault is not None:
+            if fault.tolerated:
+                self._policy.glitched(fault.reason, now)
+            else:
+                self._policy.jumped(fault.reason)
             self._on_tick()   # hold now, not up to a tick later
         covariance = msg.pose.covariance[0]
         high = covariance > self._covariance_warn

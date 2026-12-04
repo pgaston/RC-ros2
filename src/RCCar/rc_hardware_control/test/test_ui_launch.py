@@ -7,6 +7,7 @@ import json
 import pathlib
 
 import pytest
+import yaml
 from launch import LaunchContext
 from launch_ros.actions import Node
 from launch_ros.utilities import evaluate_parameters
@@ -53,7 +54,7 @@ def test_the_map_is_drawn_in_odom(layout):
 def test_the_joystick_is_slow_stops_on_release_and_feeds_the_mux(layout):
     stick = layout['teleop']
     assert stick['topic'] == '/cmd_vel_teleop'
-    assert stick['vel_vert'] <= 0.115    # about 0.6 m/s real (#27)
+    assert stick['vel_vert'] <= 0.6      # the Nav2 cap (#27)
     assert stick['instant_stop'] is True
     assert stick['accel_vert'] == 12     # 12 is "instant" in Vizanti
 
@@ -61,6 +62,19 @@ def test_the_joystick_is_slow_stops_on_release_and_feeds_the_mux(layout):
 def test_stop_is_a_topic_not_a_service_call(layout):
     # rosbridge fails service calls that arrive together.
     assert layout['stop']['topic'] == '/goal_relay/cancel'
+
+
+def test_reset_calls_the_watchdogs_reset_service(layout):
+    config = yaml.safe_load((PACKAGE / 'config' / 'perception_watchdog.yaml').read_text())
+    service = config['perception_watchdog']['ros__parameters']['reset_service']
+    assert layout['perception_reset']['topic'] == service
+    # Named in the layout, so a press works before the page has listed the services.
+    assert layout['perception_reset']['typedict'][service] == 'std_srvs/srv/Trigger'
+
+
+def test_stop_and_reset_are_not_next_to_each_other(layout):
+    bar = [w['id'] for w in layout['navbar']]
+    assert abs(bar.index('stop') - bar.index('perception_reset')) > 1
 
 
 def ui_actions(ui):

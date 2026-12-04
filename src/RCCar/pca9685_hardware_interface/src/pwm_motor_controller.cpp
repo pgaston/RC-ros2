@@ -13,8 +13,16 @@ void PwmMotorController::configure(const Config & config)
     config_.max_wheel_speed_rad_s = Config{}.max_wheel_speed_rad_s;
   }
   config_.max_output = std::clamp(std::abs(config_.max_output), 0.0, 1.0);
+  config_.min_wheel_speed_rad_s =
+    std::clamp(config_.min_wheel_speed_rad_s, 0.0, config_.max_wheel_speed_rad_s);
+  if (config_.max_reverse_wheel_speed_rad_s <= 0.0) {
+    config_.max_reverse_wheel_speed_rad_s = config_.max_wheel_speed_rad_s;
+  }
+  config_.reverse_max_output = std::abs(config_.reverse_max_output);
+  if (config_.reverse_max_output == 0.0) { config_.reverse_max_output = config_.max_output; }
+  config_.reverse_max_output = std::min(config_.reverse_max_output, config_.max_output);
   config_.forward_offset = std::clamp(config_.forward_offset, 0.0, config_.max_output);
-  config_.reverse_offset = std::clamp(config_.reverse_offset, -config_.max_output, 0.0);
+  config_.reverse_offset = std::clamp(config_.reverse_offset, -config_.reverse_max_output, 0.0);
   config_.reverse_tap_output = std::clamp(config_.reverse_tap_output, 0.0, 1.0);
   config_.arming_reverse_output = std::clamp(config_.arming_reverse_output, -1.0, 0.0);
   config_.brake_output = std::clamp(config_.brake_output, -1.0, 0.0);
@@ -32,6 +40,11 @@ void PwmMotorController::configure(const Config & config)
 void PwmMotorController::set_command(double wheel_speed_rad_s)
 {
   target_command_ = wheel_speed_rad_s;
+  if (std::abs(wheel_speed_rad_s) >= config_.input_deadband_rad_s &&
+      std::abs(wheel_speed_rad_s) < config_.min_wheel_speed_rad_s)
+  {
+    target_command_ = std::copysign(config_.min_wheel_speed_rad_s, wheel_speed_rad_s);
+  }
   time_since_command_s_ = 0.0;
 }
 
@@ -74,14 +87,15 @@ double PwmMotorController::compute_duty_cycle(double command) const
     return config_.neutral_pulse_ms;
   }
   // rad/s -> fraction of full speed, then onto the usable throttle band
-  // [offset, max_output] so the smallest moving command just clears the
-  // ESC dead-band and max_wheel_speed_rad_s lands exactly on max_output.
-  const double fraction = std::clamp(command / config_.max_wheel_speed_rad_s, -1.0, 1.0);
+  // [offset, max output] of that direction, so full speed lands on the cap.
+  const double full =
+    command > 0.0 ? config_.max_wheel_speed_rad_s : config_.max_reverse_wheel_speed_rad_s;
+  const double fraction = std::clamp(command / full, -1.0, 1.0);
   double output;
   if (fraction > 0.0) {
     output = config_.forward_offset + fraction * (config_.max_output - config_.forward_offset);
   } else {
-    output = config_.reverse_offset + fraction * (config_.max_output + config_.reverse_offset);
+    output = config_.reverse_offset + fraction * (config_.reverse_max_output + config_.reverse_offset);
   }
   output = std::clamp(output, -config_.max_output, config_.max_output);
   return output_to_duty_cycle(output);

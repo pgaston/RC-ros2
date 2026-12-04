@@ -4,6 +4,7 @@
 
 #include "pca9685_hardware_interface/Constants.h"
 #include "pca9685_hardware_interface/I2CPeripheral.h"
+#include "pca9685_hardware_interface/pwm_ticks.hpp"
 
 namespace PiPCA9685 {
 
@@ -66,10 +67,7 @@ void PCA9685::set_all_pwm(const uint16_t on, const uint16_t off) {
 }
 
 void PCA9685::set_pwm_ms(const int channel, const double ms) {
-  auto period_ms = 1000.0 / frequency;
-  auto bits_per_ms = 4096 / period_ms;
-  auto bits = ms * bits_per_ms;
-  set_pwm(channel, 0, bits);
+  set_pwm(channel, 0, pwm_ticks(ms, frequency));
 }
 
 }  // namespace PiPCA9685

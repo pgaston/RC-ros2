@@ -12,6 +12,9 @@ frame at the origin, where the Goal no longer means anything.
 A pose that jumped restarts perception too, and a car that is driven without
 its pose moving is latched: held until reset() (#25). A pose that looks calm
 again afterwards is not evidence it is right, so neither is released by itself.
+The exception is a glitch (#47): a single short step the pose monitor
+tolerates outdoors. It holds the car for glitch_hold_s, with the Goal and the
+map kept, and then lets it drive on; a second soon after is a jump.
 
 A start that follows a start which never became healthy resets the camera. On
 the bench (2026-09-14) a camera left wedged by a USB reset failed every plain
@@ -35,6 +38,7 @@ class Timing:
     restart_after_s: float = 5.0    # silence after a stream came up that restarts perception
     startup_grace_s: float = 45.0   # time after a start for every stream to come up
     restart_delay_s: float = 3.0    # wait after an exit before the next start
+    glitch_hold_s: float = 1.0      # hold after a tolerated pose glitch
 
 
 class Decision(NamedTuple):
@@ -60,6 +64,8 @@ class WatchdogPolicy:
                 raise ValueError(f'restart_after_s is shorter than stream {s.name!r} timeout')
         if timing.startup_grace_s < timing.restart_after_s:
             raise ValueError('startup_grace_s is shorter than restart_after_s')
+        if timing.glitch_hold_s < 0.0:
+            raise ValueError('glitch_hold_s must not be negative')
         if timing.restart_delay_s < 0.0:
             raise ValueError('restart_delay_s must not be negative')
         self._streams = streams
@@ -74,6 +80,7 @@ class WatchdogPolicy:
         self._last_start_failed = False
         self._jump: Optional[str] = None       # a pose jump not acted on yet
         self._latched: Optional[str] = None    # held until reset()
+        self._glitch: Optional[Tuple[float, str]] = None   # (held until, reason)
 
     @property
     def streams(self) -> Tuple[Stream, ...]:
@@ -85,6 +92,7 @@ class WatchdogPolicy:
         self._stopping = False
         self._came_up = False
         self._jump = None
+        self._glitch = None
         self._heard.clear()
 
     def exited(self, now: float, returncode: Optional[int]) -> None:
@@ -118,6 +126,11 @@ class WatchdogPolicy:
         if self.judging_pose and self._jump is None:
             self._jump = reason
 
+    def glitched(self, reason: str, now: float) -> None:
+        """A tolerated pose glitch: hold for glitch_hold_s, keep the Goal. Ignored until perception has come up."""
+        if self.judging_pose:
+            self._glitch = (now + self._timing.glitch_hold_s, reason)
+
     def latch(self, reason: str) -> None:
         """Driven without the pose moving: cancel the Goal and hold until reset()."""
         if self.judging_pose and self._latched is None:
@@ -133,6 +146,11 @@ class WatchdogPolicy:
         d = self._decide(now)
         if self._latched is not None and d.status == 'healthy':
             return d._replace(hold=True, status=f'latched: {self._latched}; call the reset service')
+        if self._glitch is not None and d.status == 'healthy':
+            until, reason = self._glitch
+            if now < until:
+                return d._replace(hold=True, status=f'glitch: {reason}; holding {self._timing.glitch_hold_s:g} s')
+            self._glitch = None
         return d
 
     def _decide(self, now: float) -> Decision:
