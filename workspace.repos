@@ -7,3 +7,7 @@ repositories:
     type: git
     url: https://github.com/MoffKalast/vizanti.git
     version: 9d73388fd1d299ac52038c85898741460e3e1573
+  unilidar_sdk2:
+    type: git
+    url: https://github.com/unitreerobotics/unilidar_sdk2.git
+    version: 0e3c51f512e6b8ff60b8c32f160b412cb48445c2

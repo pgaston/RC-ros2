@@ -240,8 +240,8 @@ def test_composable_nodes_are_defined_in_exactly_one_file():
 
 def test_launch_directory_holds_only_the_known_launches():
     names = sorted(f.name for f in LAUNCH_DIR.glob('*.launch.py'))
-    assert names == ['perception.launch.py', 'perception_only.launch.py', 'rccarauto.launch.py',
-                     'ui.launch.py']
+    assert names == ['l2_test.launch.py', 'perception.launch.py', 'perception_only.launch.py',
+                     'rccarauto.launch.py', 'ui.launch.py']
 
 
 def test_no_launch_uses_map_as_a_global_frame():
