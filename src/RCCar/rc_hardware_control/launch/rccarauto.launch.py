@@ -405,7 +405,9 @@ def generate_launch_description():
         # Admission, preemption and the status topic's vocabulary are in the
         # script's docstring.
         parameters=[{
-            'global_frame': 'odom',          # ADR-0001
+            # ADR-0002. Nav2 itself plans in odom until #62; it turns a Goal in map
+            # into odom through map -> odom, which visual SLAM publishes.
+            'global_frame': 'map',
             'robot_frame': 'base_footprint',
             'action_name': 'navigate_to_pose',
             'status_topic': '/goal_relay/status',

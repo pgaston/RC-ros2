@@ -124,6 +124,8 @@ class Harness:
         self._tf = StaticTransformBroadcaster(self.node)
         self._tf_dynamic = TransformBroadcaster(self.node)
         self._robot_on_tf = False
+        self.map_to_odom = (0.0, 0.0)
+        self._map_published = False
         self._transforms = []
         self._timers = []
         self._executor = MultiThreadedExecutor()
@@ -132,14 +134,22 @@ class Harness:
         self._thread.start()
 
     def robot_at(self, x, y, yaw):
+        self._map_to_odom()
         self.transform('odom', 'base_footprint', x, y, yaw)
+
+    def _map_to_odom(self):
+        """map -> odom, static at self.map_to_odom (x, y), as loop closure publishes it."""
+        if not self._map_published:
+            self._map_published = True
+            self.transform('map', 'odom', *self.map_to_odom)
 
     def transform(self, parent, child, x, y, yaw=0.0):
         self._transforms.append(self._transform_msg(parent, child, x, y, yaw))
         self._tf.sendTransform(self._transforms)
 
     def robot_on_tf(self, x, y, yaw, rate_hz=30.0):
-        """odom to base_footprint on /tf at rate_hz, as visual SLAM publishes it, until stop_robot_on_tf()."""
+        """odom to base_footprint on /tf at rate_hz, as odometry publishes it, until stop_robot_on_tf()."""
+        self._map_to_odom()
         self._robot_on_tf = True
 
         def publish():
@@ -172,13 +182,13 @@ class Harness:
     def plan(self):
         self._plan.publish(Path())
 
-    def click(self, x, y, frame='odom'):
+    def click(self, x, y, frame='map'):
         msg = PointStamped()
         msg.header.frame_id = frame
         msg.point.x, msg.point.y = x, y
         self.points.publish(msg)
 
-    def pose(self, x, y, yaw, frame='odom'):
+    def pose(self, x, y, yaw, frame='map'):
         msg = PoseStamped()
         msg.header.frame_id = frame
         msg.pose.position.x, msg.pose.position.y = x, y
@@ -186,7 +196,7 @@ class Harness:
         q.x, q.y, q.z, q.w = quaternion_of_yaw(yaw)
         self.poses.publish(msg)
 
-    def go(self, x, y, frame='odom'):
+    def go(self, x, y, frame='map'):
         """Call the go service; its future."""
         assert self.go_client.wait_for_service(timeout_sec=5.0)
         request = SendGoal.Request()
@@ -278,7 +288,7 @@ def test_a_goal_before_the_transform_exists_is_rejected_and_not_sent(harness, re
     harness.perception('healthy')
     time.sleep(1.0)
     harness.click(3.0, 0.0)
-    assert harness.wait_for_statuses(1) == ['rejected: no recent transform from odom to base_footprint']
+    assert harness.wait_for_statuses(1) == ['rejected: no recent transform from map to base_footprint']
     assert_no_goal_sent(harness)
 
 
@@ -301,12 +311,12 @@ def test_a_goal_while_perception_is_not_healthy_is_rejected_and_not_sent(harness
     assert_no_goal_sent(harness)
 
 
-def test_a_ready_goal_is_accepted_in_odom_facing_the_bearing_from_the_car(harness, relay):
+def test_a_ready_goal_is_accepted_in_map_facing_the_bearing_from_the_car(harness, relay):
     harness.ready(1.0, 1.0, 0.0)
     harness.click(4.0, 5.0)
-    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in odom, heading 53 deg'
+    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in map, heading 53 deg'
     goal = only_goal(harness)
-    assert goal.header.frame_id == 'odom'
+    assert goal.header.frame_id == 'map'
     assert (goal.pose.position.x, goal.pose.position.y) == pytest.approx((4.0, 5.0))
     assert yaw_of_pose(goal) == pytest.approx(math.atan2(4.0, 3.0))
 
@@ -317,7 +327,7 @@ def test_a_car_pose_on_tf_is_used_like_a_static_one(harness, relay):
     harness.perception('healthy')
     time.sleep(1.0)
     harness.click(4.0, 5.0)
-    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in odom, heading 53 deg'
+    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in map, heading 53 deg'
     goal = only_goal(harness)
     assert yaw_of_pose(goal) == pytest.approx(math.atan2(4.0, 3.0))
 
@@ -330,33 +340,33 @@ def test_a_car_pose_that_stopped_arriving_is_not_ready(harness, relay):
     harness.stop_robot_on_tf()
     time.sleep(2.5)   # longer than the relay keeps /tf
     harness.click(4.0, 5.0)
-    assert harness.wait_for_statuses(1) == ['rejected: no recent transform from odom to base_footprint']
+    assert harness.wait_for_statuses(1) == ['rejected: no recent transform from map to base_footprint']
     assert_no_goal_sent(harness)
 
 
 def test_a_pose_behaves_like_a_clicked_point(harness, relay):
     harness.ready(1.0, 1.0, 0.0)
     harness.pose(4.0, 5.0, yaw=2.5)
-    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in odom, heading 53 deg'
+    assert harness.wait_for_statuses(1)[0] == 'accepted: going to (4.00, 5.00) in map, heading 53 deg'
     goal = only_goal(harness)
     assert (goal.pose.position.x, goal.pose.position.y) == pytest.approx((4.0, 5.0))
     assert yaw_of_pose(goal) == pytest.approx(math.atan2(4.0, 3.0))
 
 
-def test_a_goal_in_another_frame_is_transformed_into_odom(harness, relay):
-    harness.transform('map', 'odom', 2.0, 0.0)
-    harness.ready(0.0, 0.0, 0.0)
-    harness.click(1.0, 0.0, frame='map')
-    assert harness.wait_for_statuses(1)[0].startswith('accepted: going to (-1.00, 0.00) in odom')
+def test_a_goal_in_another_frame_is_transformed_into_map(harness, relay):
+    harness.map_to_odom = (2.0, 0.0)
+    harness.ready(0.0, 0.0, 0.0)      # in odom, so (2, 0) in map
+    harness.click(-1.0, 0.0, frame='odom')
+    assert harness.wait_for_statuses(1)[0].startswith('accepted: going to (1.00, 0.00) in map')
     goal = only_goal(harness)
-    assert (goal.pose.position.x, goal.pose.position.y) == pytest.approx((-1.0, 0.0))
+    assert (goal.pose.position.x, goal.pose.position.y) == pytest.approx((1.0, 0.0))
     assert abs(yaw_of_pose(goal)) == pytest.approx(math.pi)
 
 
 def test_a_goal_in_an_unknown_frame_is_rejected_and_not_sent(harness, relay):
     harness.ready()
     harness.click(1.0, 0.0, frame='nowhere')
-    assert harness.wait_for_statuses(1)[0].startswith('rejected: cannot transform the Goal from nowhere to odom')
+    assert harness.wait_for_statuses(1)[0].startswith('rejected: cannot transform the Goal from nowhere to map')
     assert_no_goal_sent(harness)
 
 
@@ -515,7 +525,7 @@ def answer(future, timeout_s=5.0):
 
 def test_go_is_answered_accepted_once_nav2_took_the_goal(harness, relay):
     harness.ready(1.0, 1.0, 0.0)
-    expected = 'accepted: going to (4.00, 5.00) in odom, heading 53 deg'
+    expected = 'accepted: going to (4.00, 5.00) in map, heading 53 deg'
     assert answer(harness.go(4.0, 5.0)) == (True, expected)
     assert harness.wait_for_statuses(1) == [expected]
     assert yaw_of_pose(only_goal(harness)) == pytest.approx(math.atan2(4.0, 3.0))
@@ -524,7 +534,7 @@ def test_go_is_answered_accepted_once_nav2_took_the_goal(harness, relay):
 def test_go_in_the_robot_frame_is_relative_to_the_car(harness, relay):
     harness.ready(1.0, 1.0, math.pi / 2)
     accepted, message = answer(harness.go(1.2, 0.0, frame='base_footprint'))
-    assert accepted and message.startswith('accepted: going to (1.00, 2.20) in odom')
+    assert accepted and message.startswith('accepted: going to (1.00, 2.20) in map')
 
 
 @pytest.mark.parametrize('status', ['stale: depth', 'latched: no motion'])
@@ -610,7 +620,7 @@ def test_send_goal_exits_1_with_the_reason_when_rejected(harness, relay):
 
 @pytest.mark.parametrize('args, where', [
     (['-1.2', '0.3'], '(0.80, 1.30)'),
-    (['-1.2', '0.3', '--frame', 'odom'], '(-1.20, 0.30)'),
+    (['-1.2', '0.3', '--frame', 'map'], '(-1.20, 0.30)'),
 ])
 def test_send_goal_is_relative_to_the_car_unless_told_otherwise(harness, relay, args, where):
     harness.ready(2.0, 1.0, 0.0)
