@@ -69,6 +69,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_ui_launch test/test_ui_launch.py)
   # The L2 bench launch: transport settings, mount TF, unbuilt driver.
   ament_add_pytest_test(test_l2_test_launch test/test_l2_test_launch.py)
+  # The L2 recording launch (#54): recorded topics, colour-only camera.
+  ament_add_pytest_test(test_l2_record_launch test/test_l2_record_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()
 
