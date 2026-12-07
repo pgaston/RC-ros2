@@ -186,6 +186,9 @@ source install/setup.bash
 ros2 launch rc_hardware_control l2_test.launch.py
 #   mount_pitch:=0.5 for tilted down (radians), mount_x/y/z for where it sits, foxglove:=false
 #   if the full launch is already running its bridge.
+#   Running it beside the full launch gives unilidar_imu two parents (the URDF's base_link
+#   and the driver's unilidar_imu_initial), so TF through it is unreliable; run it alone
+#   until #56 takes the driver's own TF off the car's tree.
 ros2 topic hz /unilidar/cloud    # and /unilidar/imu
 # Expect ~12 Hz cloud and ~250 Hz IMU. The launch sends the L2 its work mode (IMU on), but the
 #   L2 applies a mode change only after a power cycle: if /unilidar/imu is silent (and so no
