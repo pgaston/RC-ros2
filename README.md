@@ -193,6 +193,10 @@ ros2 topic hz /unilidar/cloud    # and /unilidar/imu
 ############## PCA9685 - motor test ##################
 # see "Testing the hardware control" below; the full launch is the only launch
 
+# Expect ~12 Hz cloud and ~250 Hz IMU. The launch sends the L2 its work mode (IMU on), but the
+#   L2 applies a mode change only after a power cycle: if /unilidar/imu is silent (and so no
+#   /tf, no unilidar_imu_initial frame) while the cloud is fine, power-cycle the L2 and relaunch.
+#   The same goes for any other work_mode change, e.g. switching to serial.
 
 
 
