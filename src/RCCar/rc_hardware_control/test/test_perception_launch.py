@@ -244,8 +244,9 @@ def test_launch_directory_holds_only_the_known_launches():
                      'perception_only.launch.py', 'rccarauto.launch.py', 'ui.launch.py']
 
 
-def test_no_launch_uses_map_as_a_global_frame():
-    for f in LAUNCH_DIR.glob('*.launch.py'):
-        text = f.read_text()
-        assert "'global_frame': 'map'" not in text, f.name
-        assert '"global_frame": "map"' not in text, f.name
+def test_the_goal_relay_holds_goals_in_map():
+    # ADR-0002 (superseding ADR-0001): Goals live in map.
+    text = (LAUNCH_DIR / 'rccarauto.launch.py').read_text()
+    relay = text[text.index('goal_pose_relay_node = Node('):]
+    relay = relay[:relay.index('\n    )\n')]
+    assert "'global_frame': 'map'," in relay
