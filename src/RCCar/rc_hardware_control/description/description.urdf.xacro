@@ -36,6 +36,24 @@
   <xacro:property name="camera_forward"    value="0.20"/>   <!-- lens ahead of the axle midpoint -->
   <xacro:property name="steer_max_angle"   value="0.575"/>  <!-- measured mechanical lock, rad; see header -->
 
+  <!-- Unitree L2 lidar (v3, #57). PLACEHOLDERS until the mount arrives: level, on
+       top of the chassis over the axle midpoint. Measure and edit these three;
+       every L2 frame and derived value follows (test_vehicle_geometry.py).
+       l2_forward: L2 body centre ahead of the axle midpoint (base_link origin).
+       l2_height:  L2 body centre (its IMU frame, unilidar_imu) above the ground.
+       l2_pitch:   rad, positive tilts the L2 down (as l2_test.launch.py's mount_pitch). -->
+  <xacro:property name="l2_forward"        value="0.0"/>
+  <xacro:property name="l2_height"         value="0.25"/>
+  <xacro:property name="l2_pitch"          value="0.0"/>
+  <!-- unilidar_imu -> unilidar_lidar, fixed by the L2's build: the values the
+       driver broadcasts itself (unilidar_sdk2, unitree_lidar_ros2.h). -->
+  <xacro:property name="l2_lidar_x"        value="0.007698"/>
+  <xacro:property name="l2_lidar_y"        value="0.014655"/>
+  <xacro:property name="l2_lidar_z"        value="-0.00667"/>
+  <!-- Steepest slope the car climbs, rad. PLACEHOLDER (15 deg) until measured on
+       a ramp; a Traversability limit (vehicle_geometry.max_slope). -->
+  <xacro:property name="max_slope"         value="0.26"/>
+
   <!-- Frames:
        base_footprint  ground-contact frame, z = 0 on the floor, midway between the axles.
        base_link       chassis frame at axle height, wheel_radius above base_footprint.
@@ -182,6 +200,28 @@
     <parent link="base_link"/>
     <child link="camera_link"/>
     <origin xyz="${camera_forward} 0 ${camera_height - wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+
+  <!-- Unitree L2. unilidar_imu is the L2 body and IMU frame, unilidar_lidar the
+       frame of its cloud; both names are the driver's. -->
+  <link name="unilidar_imu">
+    <visual>
+      <geometry><box size="0.075 0.075 0.065"/></geometry>
+      <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
+    </visual>
+  </link>
+  <joint name="unilidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="unilidar_imu"/>
+    <origin xyz="${l2_forward} 0 ${l2_height - wheel_radius}" rpy="0 ${l2_pitch} 0"/>
+  </joint>
+
+  <link name="unilidar_lidar"/>
+  <joint name="unilidar_lidar_joint" type="fixed">
+    <parent link="unilidar_imu"/>
+    <child link="unilidar_lidar"/>
+    <origin xyz="${l2_lidar_x} ${l2_lidar_y} ${l2_lidar_z}" rpy="0 0 0"/>
   </joint>
 
 

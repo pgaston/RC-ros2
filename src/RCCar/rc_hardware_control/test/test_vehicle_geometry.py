@@ -1,6 +1,7 @@
 """Vehicle geometry is owned once, by the xacro properties. Every value the
 stack derives from it must match. Pure Python plus PyYAML; runs on the host.
 """
+import math
 import pathlib
 
 import pytest
@@ -99,3 +100,35 @@ def test_turn_rate_caps_hold_the_planner_turning_radius_at_the_speed_cap(nav2):
     assert follower['max_angular_vel'] == pytest.approx(follower['desired_linear_vel'] / radius, abs=1e-3)
     assert smoother['max_velocity'][2] == pytest.approx(cap / radius, abs=1e-3)
     assert smoother['min_velocity'][2] == pytest.approx(-cap / radius, abs=1e-3)
+
+
+# --- v3: the L2 and Traversability limits (#57) ---
+
+def test_the_l2_joint_is_the_measured_mount(props):
+    xyz, rpy, parent = vg.joint_origin('unilidar_joint', props)
+    expected_xyz, expected_rpy = vg.l2_mount(props)
+    assert parent == 'base_link'
+    assert xyz == pytest.approx(expected_xyz)
+    assert rpy == pytest.approx(expected_rpy)
+
+
+def test_the_l2_sits_above_the_chassis(props):
+    # Below the chassis roof the car's own body would fill the cloud.
+    assert props['l2_height'] > props['ground_clearance'] + props['chassis_height']
+
+
+def test_the_cloud_frame_is_offset_from_the_l2_body_as_the_driver_has_it(props):
+    xyz, rpy, parent = vg.joint_origin('unilidar_lidar_joint', props)
+    assert parent == 'unilidar_imu'
+    # unilidar_sdk2's ROS 2 driver broadcasts exactly this unilidar_imu -> unilidar_lidar.
+    assert xyz == pytest.approx((0.007698, 0.014655, -0.00667))
+    assert rpy == pytest.approx((0.0, 0.0, 0.0))
+
+
+def test_a_step_the_car_climbs_never_exceeds_the_ground_clearance(props):
+    assert 0 < vg.max_step_height(props) <= props['ground_clearance']
+    assert vg.max_step_height(props) <= props['wheel_radius']
+
+
+def test_the_max_slope_is_a_plausible_angle(props):
+    assert 0 < vg.max_slope(props) < math.radians(45)
