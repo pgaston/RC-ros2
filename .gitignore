@@ -3,6 +3,7 @@ install/
 log/
 src/isaac_ros_common
 src/vizanti
+src/unilidar_sdk2
 
 __pycache__/
 

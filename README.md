@@ -170,6 +170,30 @@ source install/setup.bash
 
 
 
+############## Unitree L2 lidar - bench test (v3) ##################
+# Runs only the L2 driver, a static mount TF and Foxglove; the full launch is untouched.
+# Once, on the host:  scripts/fetch_unilidar.sh   (pins unilidar_sdk2 from workspace.repos)
+#   then rebuild the image (it adds PCL; ./start_workspace.sh does it), and in the container:
+#   colcon build --packages-up-to unitree_lidar_ros2 rc_hardware_control --symlink-install
+# Ethernet (default): the L2 is 192.168.1.62 and sends UDP to 192.168.1.2:6201, so give the
+# Jetson's unused Ethernet port that address (host, once; separate subnet from rccar-net/Tomato):
+#   sudo nmcli con add type ethernet ifname enP8p1s0 con-name unilidar ipv4.method manual \
+#        ipv4.addresses 192.168.1.2/24 ipv4.never-default yes ipv6.method disabled
+#   sudo ufw allow in on enP8p1s0      # else ufw drops the L2's packets
+#   ping 192.168.1.62
+# Serial instead: USB-C, /dev/ttyACM0, add transport:=serial (the L2 must be switched to
+#   serial mode first; it ships in Ethernet mode).
+ros2 launch rc_hardware_control l2_test.launch.py
+#   mount_pitch:=0.5 for tilted down (radians), mount_x/y/z for where it sits, foxglove:=false
+#   if the full launch is already running its bridge.
+ros2 topic hz /unilidar/cloud    # and /unilidar/imu
+# Expect ~12 Hz cloud and ~250 Hz IMU. The launch sends the L2 its work mode (IMU on), but the
+#   L2 applies a mode change only after a power cycle: if /unilidar/imu is silent (and so no
+#   /tf, no unilidar_imu_initial frame) while the cloud is fine, power-cycle the L2 and relaunch.
+#   The same goes for any other work_mode change, e.g. switching to serial.
+# Foxglove ws://<car>:8765: fixed frame unilidar_imu_initial, add /unilidar/cloud as a 3D point cloud.
+
+
 ############## PCA9685 - motor test ##################
 # see "Testing the hardware control" below; the full launch is the only launch
 
@@ -193,7 +217,7 @@ rs-enumerate-devices -v
 # The Jetson joins rccar-net (wlP1p1s0; NetworkManager connection "rccar-net",
 # priority 100, power save off) with a static 192.168.8.100, gateway and DNS 192.168.8.1.
 # The router's DHCP pool starts at .150, so .100 never clashes; no reservation needed.
-# Ethernet (enP8p1s0) is not used.
+# Ethernet (enP8p1s0) is not used for networking; the L2 lidar bench test uses it (192.168.1.2).
 # The GL.iNet's address on Tomato (its WAN side) is 192.168.86.40 (2026-11-25), a DHCP
 # lease from Tomato: reserve it in Tomato's admin page, or update the lines below if it
 # changes. The laptop is on Tomato, so it reaches the Jetson only through the router's

@@ -67,6 +67,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_session_bag_node test/test_session_bag_node.py TIMEOUT 120)
   ament_add_pytest_test(test_full_launch test/test_full_launch.py)
   ament_add_pytest_test(test_ui_launch test/test_ui_launch.py)
+  # The L2 bench launch: transport settings, mount TF, unbuilt driver.
+  ament_add_pytest_test(test_l2_test_launch test/test_l2_test_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()
 
