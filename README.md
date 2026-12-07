@@ -192,6 +192,15 @@ ros2 topic hz /unilidar/cloud    # and /unilidar/imu
 #   /tf, no unilidar_imu_initial frame) while the cloud is fine, power-cycle the L2 and relaunch.
 #   The same goes for any other work_mode change, e.g. switching to serial.
 # Foxglove ws://<car>:8765: fixed frame unilidar_imu_initial, add /unilidar/cloud as a 3D point cloud.
+#   Points build up only with the 3D panel's Decay time on /unilidar/cloud (1-2 s): each message is ~1/12 s of the sweep.
+
+# Recording bags (v3, #54): the L2 cloud and IMU, /tf, and colour-only RealSense images, to MCAP.
+ros2 launch rc_hardware_control l2_record.launch.py
+#   camera:=false records the L2 alone; raw_color:=true records lossless colour (~0.8 GB/min
+#   instead of ~70 MB/min as JPEG); every l2_test.launch.py argument passes through.
+#   Bags land in ~/.ros/bags/l2/session_<date>-<time> in the container, which is
+#   $ISAAC_ROS_WS/runs/bags/l2 on the host. Ctrl-C ends the recording.
+ros2 bag info ~/.ros/bags/l2/<session>   # expect ~12 Hz cloud, ~250 Hz IMU, ~15 Hz colour
 
 
 ############## PCA9685 - motor test ##################
