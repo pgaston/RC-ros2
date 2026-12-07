@@ -8,7 +8,7 @@ Supersedes ADR-0001. In v3 the Unitree L2 replaces the camera for perception, an
 
 ## Consequences
 
-- A Correction shifts the global path under the car. The Path follower re-transforms the path into the car's frame every cycle, so a small Correction only bends the approach. A Correction larger than a threshold (about 0.3 m) mid-drive makes the Goal relay replan.
+- A Correction shifts the global path under the car. The behaviour tree replans every second from the corrected pose, and the Path follower re-transforms the path into the car's frame every cycle, so a Correction bends the approach for at most a second. Nothing triggers an extra replan: forcing one immediately would save under a second and would need Nav2 to abort and resend the Goal (decided on #61).
 - The Perception watchdog has to tell the two kinds of jump apart. A jump in odom is an odometry failure and gets the v2 treatment (cancel the Goal, restart the bring-up). A jump in map → odom is a Correction and does not.
 - When the VLM step resolves a Target to a Goal, it does so in map, and the Goal stays valid as long as the map does.
 - Maps can persist between runs: a Saved map is loaded and the car localizes in it (v3 spec, milestone 4; #34). That makes the chosen loop-closure back end harder to swap, because Saved maps are in its format.
