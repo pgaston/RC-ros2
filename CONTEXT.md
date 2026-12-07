@@ -14,6 +14,10 @@ _Avoid_: Tracking joint, drive joint, throttle
 The servo-driven joint that sets the front-wheel angle. Commanded by position.
 _Avoid_: Turn joint
 
+**Low battery**:
+The state of the drive battery's voltage, as the VESC measures it, being below a configured threshold. Announced as an event, which starts a Return Home.
+_Avoid_: Battery alarm, flat battery, undervoltage
+
 ### Navigation
 
 **Goal**:
@@ -35,6 +39,52 @@ _Avoid_: Blocked, failed, oscillating
 **Recovery**:
 A short straight reverse taken when Stuck. The only situation in which the car reverses.
 _Avoid_: Backup, escape, retry
+
+**Correction**:
+A shift of the map frame relative to odom when loop closure recognizes a place already mapped. Expected and usually small; distinct from an odometry failure, which is a jump in odom itself.
+_Avoid_: Pose jump, relocalization, glitch
+
+### Autonomy
+
+**Mode**:
+What the car is doing on its own at a given moment: idle, an operator Goal, Exploration, or a Return. One at a time; a higher-priority Mode cancels a lower one. Teleop is not a Mode: it overrides all of them.
+_Avoid_: State, task, mission, behaviour
+
+**Exploration**:
+The Mode in which the car picks its own Goals at the edge of what it has seen inside an operator-drawn area, until nothing in the area is left unseen.
+_Avoid_: Survey, mapping run, frontier mode
+
+**Home**:
+The pose the car Returns to on Low battery: where the run started, unless the operator sets another or a loaded Saved map brings its own.
+_Avoid_: Base, dock, origin, start
+
+**Return**:
+The Mode in which the car drives itself back to a known pose: Home on Low battery, or the last spot with strong wifi on Link loss. The car waits where it ends.
+_Avoid_: Recovery (the short reverse when Stuck), return-to-home, RTH, retreat
+
+**Link loss**:
+The state of the operator's link to the car being down for longer than its timeout. Holds the car, then starts a Return to strong wifi.
+_Avoid_: Disconnect, wifi drop, comms loss
+
+### Maps
+
+**Saved map**:
+A map of a place kept between runs under a name, together with its Home, its strong-wifi spots and what Exploration has seen there. Saved by the operator, or automatically when an Exploration finishes as done.
+_Avoid_: Site, map file, saved session
+
+**Localization**:
+Finding where the car is in a loaded Saved map, at the start of a run. It either succeeds, and the car carries on in that map, or fails, and the car carries on in a fresh one.
+_Avoid_: Relocalization, alignment, auto-alignment
+
+### Perception
+
+**Traversability**:
+How passable a patch of ground is for this car, judged from its height, slope, step and roughness in the elevation map. What the costmap is built from.
+_Avoid_: Obstacle band, occupancy, cost
+
+**Colorized cloud**:
+L2 points coloured from the camera's images, for viewing only; nothing drives on it. May be produced offline from a recording.
+_Avoid_: RGB cloud, fused map, textured map
 
 ### Control layers
 
