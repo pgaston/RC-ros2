@@ -201,6 +201,8 @@ ros2 launch rc_hardware_control l2_record.launch.py
 #   Bags land in ~/.ros/bags/l2/session_<date>-<time> in the container, which is
 #   $ISAAC_ROS_WS/runs/bags/l2 on the host. Ctrl-C ends the recording.
 ros2 bag info ~/.ros/bags/l2/<session>   # expect ~12 Hz cloud, ~250 Hz IMU, ~15 Hz colour
+#   Right after the L2 powers on, give it ~10 s to spin up: a bag started at once had the
+#   cloud missing for 9 s, then a 22 s gap (2026-12-07). Started warm, it had none.
 
 
 ############## PCA9685 - motor test ##################
