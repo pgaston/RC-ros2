@@ -3,10 +3,10 @@ a bring-up that publishes the watched streams, stalls while ignoring SIGINT,
 and publishes again once restarted. Asserts the status sequence, that the car
 is held exactly while perception is not healthy, that Goals are cancelled once
 on the restart, and that nothing is left running after the watchdog exits.
-A second test has a bring-up that never comes up on its first run and asserts
-that the next start carries the camera reset argument.
-Two more cover the pose (#25): a jump restarts perception, and driving without
-motion latches a hold until the reset service.
+A second test has the L2 link down: held, said so, never restarted.
+Three more cover the pose (#25, #60): a jump in odom restarts perception, a
+Correction (map -> odom) does not, and driving without motion latches a hold
+until the reset service.
 Needs rclpy (the Isaac image); about 60 s.
 """
 import os
@@ -50,6 +50,7 @@ def test_a_stalled_bring_up_is_held_restarted_and_cleaned_up(tmp_path, ros_env):
     watchdog = subprocess.Popen([
         sys.executable, str(WATCHDOG), '--ros-args',
         '-p', f'command:={ros_list(command)}',
+        '-p', "link_interface:=''",
         '-p', 'restart_after_s:=2.0',
         '-p', 'startup_grace_s:=10.0',
         '-p', 'restart_delay_s:=1.0',
@@ -117,12 +118,13 @@ def test_a_stalled_bring_up_is_held_restarted_and_cleaned_up(tmp_path, ros_env):
     assert runs_file.read_text().splitlines() == ['run', 'run']
 
 
-def test_a_start_after_one_that_never_came_up_resets_the_camera(tmp_path, ros_env):
+def test_a_link_down_holds_and_says_so_without_restarting(tmp_path, ros_env):
     runs_file = tmp_path / 'runs'
-    command = [sys.executable, str(FAKE), '--runs-file', str(runs_file), '--silent-runs', '1']
+    command = [sys.executable, str(FAKE), '--runs-file', str(runs_file)]
     watchdog = subprocess.Popen([
         sys.executable, str(WATCHDOG), '--ros-args',
         '-p', f'command:={ros_list(command)}',
+        '-p', 'link_interface:=nolink0',   # no such interface: the link is down
         '-p', 'restart_after_s:=2.0',
         '-p', 'startup_grace_s:=3.0',
         '-p', 'restart_delay_s:=1.0',
@@ -130,19 +132,20 @@ def test_a_start_after_one_that_never_came_up_resets_the_camera(tmp_path, ros_en
     ], env=ros_env)
 
     rclpy.init()
-    node = rclpy.create_node('watchdog_reset_test')
-    statuses = []
+    node = rclpy.create_node('watchdog_link_test')
+    statuses, holds = [], []
     node.create_subscription(
         String, '/perception/status', lambda m: statuses.append(m.data),
         QoSProfile(depth=10, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
+    node.create_subscription(Twist, '/cmd_vel_hold', lambda m: holds.append(time.monotonic()), 50)
     try:
-        deadline = time.monotonic() + 30.0
-        while time.monotonic() < deadline and 'healthy' not in statuses:
+        end = time.monotonic() + 8.0   # past restart_after_s and the startup grace
+        while time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=0.05)
-        assert 'healthy' in statuses, statuses
-        assert 'restarting: depth not up 3 s after start' in statuses, statuses
-        reset = statuses.index('starting: resetting the camera, the last start never came up')
-        assert reset < statuses.index('healthy'), statuses
+        assert 'stale: L2 link down: no interface nolink0' in statuses, statuses
+        assert not any(s.startswith('restarting') for s in statuses), statuses
+        assert 'healthy' not in statuses
+        assert len(holds) > 50
     finally:
         watchdog.send_signal(signal.SIGINT)
         try:
@@ -153,7 +156,7 @@ def test_a_start_after_one_that_never_came_up_resets_the_camera(tmp_path, ros_en
         node.destroy_node()
         rclpy.try_shutdown()
 
-    assert runs_file.read_text().splitlines() == ['run', 'run camera_reset:=true']
+    assert runs_file.read_text().splitlines() == ['run']
     leftovers = subprocess.run(['pgrep', '-f', str(runs_file)], capture_output=True, text=True)
     assert leftovers.stdout == '', leftovers.stdout
 
@@ -162,6 +165,7 @@ def run_pose_test(tmp_path, ros_env, fake_args, body):
     command = [sys.executable, str(FAKE), '--runs-file', str(tmp_path / 'runs'), *fake_args]
     watchdog = subprocess.Popen([
         sys.executable, str(WATCHDOG), '--ros-args', '-p', f'command:={ros_list(command)}',
+        '-p', "link_interface:=''",
         '-p', 'restart_delay_s:=1.0', '-p', 'stop_timeout_s:=1.0'], env=ros_env)
     rclpy.init()
     node = rclpy.create_node('watchdog_pose_test')
@@ -206,6 +210,18 @@ def test_a_pose_jump_restarts_perception_and_cancels_the_goal(tmp_path, ros_env)
         assert len(seen['cancels']) == 1
     run_pose_test(tmp_path, ros_env, ['--jump-after', '6'], body)
     assert (tmp_path / 'runs').read_text().splitlines() == ['run', 'run']
+
+
+def test_a_correction_is_not_an_odometry_failure(tmp_path, ros_env):
+    def body(node, seen, wait):
+        statuses = seen['statuses']
+        wait(lambda: 'healthy' in statuses, 'healthy')
+        end = time.monotonic() + 5.0   # five 2 m Corrections
+        wait(lambda: time.monotonic() > end, 'the Corrections', 10.0)
+        assert statuses[-1] == 'healthy', statuses
+        assert not seen['cancels']
+    run_pose_test(tmp_path, ros_env, ['--corrections'], body)
+    assert (tmp_path / 'runs').read_text().splitlines() == ['run']
 
 
 def test_driving_without_motion_is_latched_until_the_reset_service(tmp_path, ros_env):

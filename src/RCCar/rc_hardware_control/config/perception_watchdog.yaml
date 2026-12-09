@@ -1,12 +1,13 @@
 # Perception watchdog (scripts/perception_watchdog.py): runs the perception
-# bring-up (perception.launch.py) as its child, holds the car while perception
-# is unhealthy, and restarts the bring-up when it stalls (issue #14).
+# bring-up (perception.launch.py, v3: the L2 driver, Point-LIO and
+# lio_odometry.py) as its child, holds the car while perception is unhealthy,
+# and restarts the bring-up when it stalls (issues #14, #60).
 #
-# Why it exists: the camera driver reconnects only on a USB remove or add
-# event. A stream that stops with the device still on the bus is never
-# noticed; on the bench the node did not recover after `usbreset` either
-# (4.51.1 and 4.56.4); and a container whose camera never appears segfaults
-# after wait_for_device_timeout.
+# Why it exists, v3: Point-LIO that loses the L2 cloud (a gap while the L2
+# spins up, a dropped link) coasts on the IMU and comes back metres to
+# kilometres off, and never recovers by itself (2026-12-09: 90 km). Only a
+# restart fixes it. The v2 reason, a camera that stalled on the bus, went with
+# the camera (#59).
 #
 # Topics
 #   /cmd_vel_hold       zero Twist at tick_rate_hz while perception is not
@@ -15,79 +16,53 @@
 #   /perception/status  '<state>: <reason>' on every change, latched. States:
 #                       starting, healthy, stale, latched, restarting, down
 #
-# Streams: silence longer than timeout_s is stale and holds the car.
-#   depth 0.5 s: the driver publishes depth camera_info with every frame at
-#     30 Hz, so fifteen frames. camera_info rather than the image, so the
-#     watchdog never copies 24 MB/s. Visual SLAM saw frame gaps up to 333 ms at
-#     start on the bench (2026-09-14); much shorter would hold the car for
-#     nothing.
-#   odometry 0.5 s: visual SLAM at 15 Hz, since it gets only the emitter-off
-#     frames (issue #15), so about seven updates. Without it the odom frame
-#     stops. Depth camera_info comes from the camera, not the splitter; a
-#     dead splitter stops odometry and the grid, which hold the car.
-#   occupancy_grid 2.0 s: nvblox publishes about 5 Hz (4.9 Hz on the bench), so
-#     ten grids.
+# Streams, subscribed raw (never decoded): silence longer than timeout_s is
+# stale and holds the car. Rates measured on the bench 2026-12-09.
+#   cloud 0.5 s: /unilidar/cloud at 12 Hz, so six clouds.
+#   imu 0.2 s: /unilidar/imu at 250 Hz, so fifty readings.
+#   odometry 0.5 s: /odom from lio_odometry.py, once per cloud (12 Hz). It stops
+#     for good when lio_odometry.py sees a jump or a gap (its JumpGuard), which
+#     this then restarts.
+#   Traversability (#58) joins when the elevation map is in the bring-up.
+#
+# link_interface enP8p1s0: the L2's Ethernet port. No carrier holds the car with
+#   'stale: L2 link down ...' and restarts nothing until it is back; then the
+#   silence restarts the bring-up. '' for the L2 over USB serial.
 #
 # Restart
 #   restart_after_s 5.0: a stream that came up and then went silent this long.
-#     The car is already held after the stream's timeout; the rest is patience
-#     for a hiccup. Must not be shorter than any stream timeout.
-#   startup_grace_s 45.0: a stream not seen this long after a start. The
-#     container starts 4 s into the launch, the camera node waits up to 30 s
-#     for its device (wait_for_device_timeout), and visual SLAM and nvblox need
-#     a few seconds after the first frames.
-#   restart_delay_s 3.0: after the bring-up has exited, before the next start;
-#     time for a re-enumerating camera to settle.
+#     Must not be shorter than any stream timeout.
+#   startup_grace_s 30.0: a stream not seen this long after a start. The L2
+#     takes ~10 s to spin up after power-on (README) and Point-LIO a second or
+#     two to initialise from the IMU.
+#   restart_delay_s 3.0: after the bring-up has exited, before the next start.
 #   glitch_hold_s 1.0: the hold after a pose glitch the pose monitor tolerates
-#     (pose.max_glitch_m, #47); the Goal is kept and resumes after it.
+#     (pose.max_glitch_m); 0 m tolerates none, so unused with the L2.
 #   stop_timeout_s 10.0: SIGINT to the bring-up and everything it started,
-#     SIGKILL to whatever is still alive after this. ros2 launch escalates to
-#     SIGTERM after 5 s by itself; a container stuck in the driver may ignore
-#     both.
-#   Worst case from a stall to streaming again: 5 s to decide, up to 10 s to
-#   stop, 3 s delay, about 10 s to start: under 30 s.
+#     SIGKILL to whatever is still alive after this.
 #
-# camera_reset_argument: appended to command on a start that follows a start
-#   which never came up (not healthy before its startup grace ran out or its
-#   exit), so the camera gets a hardware reset (realsense2_camera's
-#   initial_reset). Bench, 2026-09-14: after `usbreset 8086:0b3a` on a camera
-#   that had streamed for an hour, every plain restart failed with USB protocol
-#   errors (-71) on the depth interfaces until the camera was replugged.
-#   The first start and a restart after a healthy run do not reset. Empty: never.
-#
-# Pose (#25; rc_hardware_control/pose_monitor.py): visual SLAM's vo_state said
-#   'tracking' through a covered camera that moved the pose 20 m (2026-11-29).
-#   max_speed_mps 1.5: a faster step between poses cancels the Goal and restarts
-#     perception. Drives at the 0.6 m/s cap peak at 0.75 m/s. Raise it with
-#     the cap (#8). Carrying the car trips it.
+# Pose (#25; rc_hardware_control/pose_monitor.py): only odom is judged, so a
+#   Correction (map -> odom from loop closure) is never a failure (#60).
+#   max_speed_mps 3.0: a faster step between poses is an odometry failure:
+#     Goals cancelled, bring-up restarted. The car is capped at 0.6 m/s; 3 m/s
+#     leaves room to carry the L2 or the car by hand (v2 had 1.5).
 #   min_motion_m over motion_window_s: Nav2 drives and the pose does not move.
-#     Cancels the Goal and latches a hold until reset_service is called. Nothing
-#     measures the wheels, so a wedged car trips it too, before Nav2's
-#     progress checker (15 s) can start a Recovery. min_motion_m 0 turns it off.
-#   forward_grace_s: seven recorded drives moved 2 cm within 0.23 to 0.44 s of the
-#     command (2026-11-29). With the window, nothing is judged before 1.0 s.
-#   reverse_grace_s: room for the ESC's reverse sequence; not measured.
-#   min_command_mps: the Hardware interface drives any command above its
-#     dead-band (0.097 m/s) at 0.46 m/s or more, so 0.1 and up must move the car.
-#   max_glitch_m, glitch_window_s (#47): outdoors visual SLAM's pose stepped
-#     7 to 25 cm in single frames with the motion smooth either side. One step
-#     no longer than max_glitch_m holds the car for glitch_hold_s, keeping the
-#     Goal and the map; a second within glitch_window_s, or a longer one, is a
-#     jump. 0 tolerates none, as indoors.
-#   covariance_warn: logged only; it reads 0 while the pose is frozen.
+#     Cancels the Goal and latches a hold until reset_service is called.
+#   forward_grace_s, reverse_grace_s, min_command_mps: from v2's ESC; revisit
+#     with the VESC (#63).
+#   covariance_warn: logged only.
 #
 # cancel_actions: Nav2 actions whose Goals are cancelled when perception is
-#   lost (a restart or an unexpected exit): visual SLAM restarts the odom frame
-#   at the origin, so a Goal in odom would then point somewhere else.
+#   lost (a restart or an unexpected exit): the odometry restarts the odom frame
+#   at the origin, so a Goal held in odom would then point somewhere else.
 perception_watchdog:
   ros__parameters:
-    # command: rccarauto.launch.py sets it, to pass outdoor:=<value> to perception.launch.py.
-    camera_reset_argument: camera_reset:=true
+    # command: the launch files set it, to pass the L2 transport through.
     hold_topic: /cmd_vel_hold
     status_topic: /perception/status
     tick_rate_hz: 20.0
     restart_after_s: 5.0
-    startup_grace_s: 45.0
+    startup_grace_s: 30.0
     restart_delay_s: 3.0
     glitch_hold_s: 1.0
     stop_timeout_s: 10.0
@@ -95,27 +70,28 @@ perception_watchdog:
     reset_service: /perception/reset
     command_topic: /cmd_vel_mux
     nav_topic: /cmd_vel
-    odometry_topic: /visual_slam/tracking/odometry
+    odometry_topic: /odom
+    link_interface: enP8p1s0
     covariance_warn: 0.1
     pose:
-      max_speed_mps: 1.5
+      max_speed_mps: 3.0
       min_motion_m: 0.02
       motion_window_s: 0.5
       forward_grace_s: 0.5
       reverse_grace_s: 1.5
       min_command_mps: 0.1
-      max_glitch_m: 0.0      # rccarauto.launch.py sets 0.3 with outdoor:=true
+      max_glitch_m: 0.0
       glitch_window_s: 10.0
-    streams: [depth, odometry, occupancy_grid]
-    depth:
-      topic: /depth/camera_info
-      type: sensor_msgs/msg/CameraInfo
+    streams: [cloud, imu, odometry]
+    cloud:
+      topic: /unilidar/cloud
+      type: sensor_msgs/msg/PointCloud2
       timeout_s: 0.5
+    imu:
+      topic: /unilidar/imu
+      type: sensor_msgs/msg/Imu
+      timeout_s: 0.2
     odometry:
-      topic: /visual_slam/tracking/odometry
+      topic: /odom
       type: nav_msgs/msg/Odometry
       timeout_s: 0.5
-    occupancy_grid:
-      topic: /nvblox_node/static_occupancy_grid
-      type: nav_msgs/msg/OccupancyGrid
-      timeout_s: 2.0

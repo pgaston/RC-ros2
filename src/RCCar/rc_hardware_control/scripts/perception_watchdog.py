@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Perception watchdog: runs the perception bring-up, holds the car while it is unhealthy, restarts it when it stalls.
 
-The camera driver reconnects only on a USB remove or add event: a stream that
-stops with the device still on the bus is never noticed, the node did not
-recover after a `usbreset`, and a container whose camera never appears
-segfaults (issue #14). So this node owns the bring-up as a child process
-(`command`, by default `ros2 launch rc_hardware_control perception.launch.py`)
-and watches the streams Nav2 depends on: depth, visual SLAM odometry and the
-nvblox occupancy grid.
+v3 (#60): the bring-up is the L2 bring-up (perception.launch.py: the L2
+driver, Point-LIO and lio_odometry.py). This node owns it as a child process
+(`command`) and watches the streams Nav2 depends on: the L2 cloud, the L2 IMU
+and the LIO odometry. It subscribes to them raw, never decoding a message, so
+watching the ~170 KB cloud at 12 Hz costs next to nothing.
 
 While any of them is stale, or the bring-up is down, it publishes zero on the
 velocity mux's hold source, which outranks Nav2 and yields to teleop: the car
@@ -16,23 +14,23 @@ exits, gets Nav2's Goals cancelled and the whole bring-up stopped (SIGINT, then
 SIGKILL) and started again. Every state change goes to the status topic as
 '<state>: <reason>', the states being starting, healthy, stale, latched, restarting and down.
 
-It also judges the pose (pose_monitor.py, #25), because visual SLAM reports
-tracking through a lost pose. A pose that jumps gets Goals cancelled and
-perception restarted, unless it is a glitch the monitor tolerates (outdoors,
-#47): then the car is held for glitch_hold_s and the Goal kept. Nav2 driving
-without the pose moving gets Goals cancelled and the car held, 'latched',
-until reset_service (std_srvs/Trigger) is called.
+The L2's Ethernet link (link_interface, read from /sys/class/net/<it>/carrier)
+is judged on its own: with no carrier the car is held, the status names the
+link, and nothing is restarted until it is back. '' turns the check off (the
+L2 over USB serial).
+
+It also judges the odometry (pose_monitor.py, #25): a pose that jumps is an
+odometry failure, which gets Goals cancelled and the bring-up restarted. Only
+odom is judged, so a Correction (map -> odom, from loop closure) is never a
+failure. Nav2 driving without the pose moving gets Goals cancelled and the car
+held, 'latched', until reset_service (std_srvs/Trigger) is called.
 Odometry covariance over covariance_warn is only logged.
 
-A start that follows a start which never came up appends camera_reset_argument
-to the command, so the camera gets a hardware reset: on the bench a camera
-wedged by a USB reset failed every plain restart.
-
 Parameters (see config/perception_watchdog.yaml for the values and why):
-  command, camera_reset_argument, hold_topic, status_topic, tick_rate_hz, stop_timeout_s,
+  command, hold_topic, status_topic, tick_rate_hz, stop_timeout_s,
   restart_after_s, startup_grace_s, restart_delay_s, glitch_hold_s, cancel_actions,
   reset_service, command_topic (the mux output), nav_topic (Nav2's), odometry_topic,
-  pose.<limit> (see pose_monitor.Limits), covariance_warn,
+  link_interface, pose.<limit> (see pose_monitor.Limits), covariance_warn,
   streams (list of names), and per stream <name>.topic, <name>.type, <name>.timeout_s.
 """
 import time
@@ -55,10 +53,25 @@ from rc_hardware_control.supervised_process import SupervisedProcess
 
 # name: (topic, type, timeout_s)
 DEFAULT_STREAMS = {
-    'depth': ('/depth/camera_info', 'sensor_msgs/msg/CameraInfo', 0.5),
-    'odometry': ('/visual_slam/tracking/odometry', 'nav_msgs/msg/Odometry', 0.5),
-    'occupancy_grid': ('/nvblox_node/static_occupancy_grid', 'nav_msgs/msg/OccupancyGrid', 2.0),
+    'cloud': ('/unilidar/cloud', 'sensor_msgs/msg/PointCloud2', 0.5),
+    'imu': ('/unilidar/imu', 'sensor_msgs/msg/Imu', 0.2),
+    'odometry': ('/odom', 'nav_msgs/msg/Odometry', 0.5),
 }
+
+
+def link_down_reason(interface: str):
+    """Why the interface has no link, or None when it is up (or not checked)."""
+    if not interface:
+        return None
+    try:
+        with open(f'/sys/class/net/{interface}/carrier') as f:
+            if f.read().strip() == '1':
+                return None
+    except FileNotFoundError:
+        return f'L2 link down: no interface {interface}'
+    except OSError:
+        pass   # an interface that is administratively down cannot be read
+    return f'L2 link down: no carrier on {interface} (cable or L2 power)'
 
 # On our own exit: launch sends SIGINT and escalates to SIGTERM after 5 s, so
 # the bring-up gets SIGKILL before that.
@@ -70,7 +83,7 @@ class PerceptionWatchdog(Node):
         super().__init__('perception_watchdog')
         self.declare_parameter(
             'command', ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py'])
-        self.declare_parameter('camera_reset_argument', 'camera_reset:=true')
+        self._link_interface = self.declare_parameter('link_interface', 'enP8p1s0').value
         self.declare_parameter('hold_topic', '/cmd_vel_hold')
         self.declare_parameter('status_topic', '/perception/status')
         self.declare_parameter('tick_rate_hz', 20.0)
@@ -95,8 +108,9 @@ class PerceptionWatchdog(Node):
                 raise ValueError(f'stream {name!r} needs {name}.topic and {name}.type')
             stream = Stream(name, self.get_parameter(f'{name}.timeout_s').value)
             streams.append(stream)
+            # raw: only the arrival matters, so nothing is deserialised.
             self.create_subscription(
-                get_message(type_name), topic, self._on_stream(name), qos_profile_sensor_data)
+                get_message(type_name), topic, self._on_stream(name), qos_profile_sensor_data, raw=True)
             self.get_logger().info(f'stream {name}: {topic} stale after {stream.timeout_s:.2f} s')
 
         self._policy = WatchdogPolicy(streams, Timing(
@@ -107,7 +121,6 @@ class PerceptionWatchdog(Node):
         ))
         self._process = SupervisedProcess(
             self.get_parameter('command').value, self.get_parameter('stop_timeout_s').value)
-        self._camera_reset_argument = self.get_parameter('camera_reset_argument').value
 
         limits = Limits(**{
             f.name: float(self.declare_parameter(f'pose.{f.name}', f.default).value) for f in fields(Limits)})
@@ -115,7 +128,7 @@ class PerceptionWatchdog(Node):
         self._covariance_warn = self.declare_parameter('covariance_warn', 0.1).value
         self._covariance_high = False
         odometry_topic = self.declare_parameter(
-            'odometry_topic', '/visual_slam/tracking/odometry').value
+            'odometry_topic', '/odom').value
         command_topic = self.declare_parameter('command_topic', '/cmd_vel_mux').value
         nav_topic = self.declare_parameter('nav_topic', '/cmd_vel').value
         reset_service = self.declare_parameter('reset_service', '/perception/reset').value
@@ -179,6 +192,7 @@ class PerceptionWatchdog(Node):
         returncode = self._process.poll(now)
         if returncode is not None:
             self._policy.exited(now, returncode)
+        self._policy.link(link_down_reason(self._link_interface))
 
         decision = self._policy.decide(now)
         if decision.cancel_goals:
@@ -186,16 +200,15 @@ class PerceptionWatchdog(Node):
         if decision.stop:
             self._process.request_stop(now)
         if decision.start:
-            self._start(now, decision.reset_camera)
+            self._start(now)
         if decision.hold:
             self._hold_publisher.publish(Twist())
         self._report(decision.status)
 
-    def _start(self, now: float, reset_camera: bool):
-        extra = [self._camera_reset_argument] if reset_camera and self._camera_reset_argument else []
-        command = ' '.join([*self._process.command, *extra])
+    def _start(self, now: float):
+        command = ' '.join(self._process.command)
         try:
-            self._process.start(extra)
+            self._process.start([])
         except OSError as e:
             self.get_logger().error(f'could not start {command}: {e}')
             self._policy.started(now)

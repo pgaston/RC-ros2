@@ -37,7 +37,7 @@ def test_a_child_that_exits_reports_its_return_code():
 def test_extra_arguments_are_appended_for_that_run_only():
     exit_with_argument_count = 'import sys\nraise SystemExit(len(sys.argv))'
     p = SupervisedProcess([PY, '-c', exit_with_argument_count], stop_timeout_s=1.0)
-    p.start(['camera_reset:=true'])
+    p.start(['lio:=false'])
     assert wait_for_exit(p, 5.0) == 2
     p.start()
     assert wait_for_exit(p, 5.0) == 1

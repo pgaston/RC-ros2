@@ -1,9 +1,9 @@
 """A child process run in its own process group and stopped as a whole.
 
-The perception bring-up is `ros2 launch`, which starts the perception container
-and frame_rename.py as children of its own. Stopping it has to stop all of
-them, including a container stuck in the camera driver that ignores SIGINT,
-and the next start has to wait until none of them still holds the camera. So
+The perception bring-up is `ros2 launch`, which starts the L2 driver, Point-LIO
+and lio_odometry.py as children of its own. Stopping it has to stop all of
+them, including a driver stuck on a dead link that ignores SIGINT, and the
+next start has to wait until none of them still holds the L2's UDP port. So
 the child gets a new session, making its process group everything it starts;
 a stop sends SIGINT to the group and SIGKILL after stop_timeout_s; and the
 child counts as exited only once no live member of the group is left.
