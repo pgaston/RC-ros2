@@ -28,7 +28,6 @@ install(
     scripts/camera_preview.py
     scripts/cloud_accumulator.py
     scripts/cmd_vel_logger.py
-    scripts/frame_rename.py
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
     scripts/lio_odometry.py
@@ -79,6 +78,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_lio_odometry test/test_lio_odometry.py)
   # The decayed L2 cloud for Vizanti; pure numpy.
   ament_add_pytest_test(test_cloud_accumulator test/test_cloud_accumulator.py)
+  # Without motor control: the L2 bring-up under the watchdog, camera, UI, Nav2.
+  ament_add_pytest_test(test_sensors_launch test/test_sensors_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()
 

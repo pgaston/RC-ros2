@@ -95,7 +95,7 @@ ANSWER_TIMEOUT_S = 5.0
 
 # How much /tf a Goal request can see. Every dynamic transform on the car is
 # published at 30 Hz; one published less often than this would be missed, and a
-# car pose older than this (visual SLAM stopped) counts as no recent transform.
+# car pose older than this (the odometry stopped) counts as no recent transform.
 TF_KEEP_S = 2.0
 
 
@@ -157,7 +157,7 @@ class GoalRelay(Node):
         self._robot_frame = self._parameter('robot_frame', 'base_footprint')
         self._action = self._parameter('action_name', 'navigate_to_pose')
         status_topic = self._parameter('status_topic', '/goal_relay/status')
-        grid_topic = self._parameter('occupancy_grid_topic', '/nvblox_node/static_occupancy_grid')
+        grid_topic = self._parameter('occupancy_grid_topic', '/global_costmap/costmap')
         perception_topic = self._parameter('perception_status_topic', '/perception/status')
         plan_topic = self._parameter('plan_topic', '/plan')
         pose_topic = self._parameter('pose_topic', '/goal_pose')

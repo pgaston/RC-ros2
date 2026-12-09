@@ -23,8 +23,8 @@ rc_hardware_control/
   config/disable_shm.xml               FastDDS profile used inside the container
   behavior_trees/navigate_to_pose_car_like.xml   Recovery: reverse, pause, replan; three then abort
   launch/rccarauto.launch.py           the full stack
-  launch/perception.launch.py          Perception bring-up: camera, visual SLAM, nvblox
-  launch/perception_only.launch.py     Perception bring-up alone, for the camera bench
+  launch/perception.launch.py          Perception bring-up: the L2 driver, Point-LIO, lio_odometry.py
+  launch/sensors.launch.py             everything but motor control: watchdog, camera, Vizanti, Nav2 on request
   test/test_perception_launch.py       the Perception bring-up interface, under colcon test
   test/test_vehicle_geometry.py        every value derived from the xacro's Vehicle geometry
   test/test_behavior_tree.py           the car-like tree's shape and limits
@@ -42,9 +42,9 @@ There is no feedback. The state interfaces echo the command and `steer_bot_hardw
 
 ## Vehicle geometry and the costmaps
 
-The measured dimensions live once, as xacro properties at the top of the URDF. The Steering controller's wheelbase and wheel radii, the Nav2 footprint (chassis box plus 2 cm), the planner's minimum turning radius floor and the Arrival tolerance (one car length) are derived from them, the nvblox obstacle band is checked against the ground clearance, and `test_vehicle_geometry.py` fails if any copy drifts.
+The measured dimensions live once, as xacro properties at the top of the URDF. The Steering controller's wheelbase and wheel radii, the Nav2 footprint (chassis box plus 2 cm), the planner's minimum turning radius floor and the Arrival tolerance (one car length) are derived from them, the L2 mount is fixed to base_link, the obstacle band's lower edge is the tallest climbable step, and `test_vehicle_geometry.py` fails if any copy drifts.
 
-Both costmaps read one obstacle source, nvblox's 2D occupancy grid on `/nvblox_node/static_occupancy_grid`, plus inflation. nvblox slices that grid from 5 cm voxel rows between the band edges in `vehicle_geometry.py`: the lower edge of 0.06 m picks the first row clear of the floor, so anything taller than about 2.5 cm registers and the floor does not. The band is fixed in the odom frame, whose z is zero where visual SLAM started, so it is a height above the floor on level ground and tilts with odom on a slope. Nav2 reads odometry from visual SLAM on `/visual_slam/tracking/odometry`. Everything is in the odom frame (ADR-0001).
+Both costmaps read one obstacle source, the L2 cloud on `/unilidar/cloud` through an obstacle layer, plus inflation. Interim until Traversability (#58, #62): any point between 0.0254 m (`max_step_height` in `vehicle_geometry.py`, half the wheel radius) and 0.5 m above odom's z = 0 marks a cell, and every ray clears. odom's z is zero at the floor under the car where the odometry started, so the band is a height above the floor on level ground and tilts with odom on a slope. Nav2 reads odometry on `/odom` (lio_odometry.py from Point-LIO). The costmaps are in odom; Goals are held in map (ADR-0002), and map -> odom is an identity until loop closure (#56).
 
 ## Build and run
 
@@ -56,9 +56,7 @@ source install/setup.bash
 ros2 launch rc_hardware_control rccarauto.launch.py
 ```
 
-For camera work with the car still, `perception_only.launch.py` starts only the URDF and the Perception bring-up. Its arguments are `camera_profile` (848x480x30), `obstacle_band_lower_edge` in metres above the robot frame, `robot_frame` (base_footprint), `camera_reset` (false; the Perception watchdog sets it after a start that never came up), and `outdoor` (false); they can be given on either launch's command line.
-
-Outdoors, launch with `outdoor:=true` (#47). The IR emitter is off, so visual SLAM tracks every camera frame (30 Hz instead of 15) and nvblox reads the camera's depth directly. The Perception watchdog also tolerates one pose step of up to 0.3 m: it holds the car for a second and keeps the Goal and the map, instead of restarting perception. A second step within 10 s, or a longer one, still restarts it. Indoors none is tolerated.
+Without motor control (no PCA9685 or VESC), `sensors.launch.py` runs everything else: the Perception watchdog with the L2 bring-up, the colour camera, Vizanti, and with `nav:=true` Nav2 and the Goal relay. The Perception bring-up's arguments are `transport` (ethernet), `lidar_ip`, `local_ip`, `serial_port`, `range_max` and `lio` (true). Point-LIO is built from source: `scripts/fetch_point_lio.sh`.
 
 ## Planning, Arrival, Stuck and Recovery
 
@@ -92,7 +90,7 @@ ros2 service call /goal_relay/stop std_srvs/srv/Trigger
 ros2 topic pub --once /goal_relay/cancel std_msgs/msg/String "{data: stop}"
 ```
 
-To watch the plan in Foxglove, use a 3D panel with display frame `odom` and turn on `/global_costmap/costmap` and `/local_costmap/costmap` (colour mode Costmap, partly transparent), then `/plan` (`nav_msgs/Path`, replanned at 1 Hz) and `/goal_pose` above them. Leave `/nvblox_node/*` off over Wi-Fi.
+To watch the plan in Foxglove, use a 3D panel with display frame `odom` and turn on `/global_costmap/costmap` and `/local_costmap/costmap` (colour mode Costmap, partly transparent), then `/plan` (`nav_msgs/Path`, replanned at 1 Hz) and `/goal_pose` above them. Leave `/unilidar/cloud` off over Wi-Fi.
 
 Tests run without hardware: gtests for the mapping code, pytest for the perception launch interface.
 
@@ -107,7 +105,6 @@ colcon test --packages-select pca9685_hardware_interface rc_hardware_control
 | `test_bicycle.py` | Publishes a fixed sequence of Twist commands on `/cmd_vel_teleop` to exercise steering and traction. |
 | `cmd_vel_logger.py` | Prints every `/cmd_vel` message, for watching what Nav2 sends. Remap it to watch another topic. |
 | `velocity_mux.py` | The velocity mux: Twist in from teleop and Nav2, TwistStamped out. Started by the launch with `config/velocity_mux.yaml`. |
-| `frame_rename.py` | Republishes the infra2 camera info with the frame id visual SLAM expects. Started by the launch. |
 | `goal_pose_relay.py` | The Goal relay. Forwards `/goal_pose` and `/clicked_point` to Nav2's NavigateToPose action; `/goal_relay/stop` stops it. |
 | `rs-imu-calibration.py` | Intel's RealSense IMU calibration tool, kept for bench use. Not a ROS node. |
 

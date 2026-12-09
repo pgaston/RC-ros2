@@ -6,17 +6,13 @@ from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDes
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap
 from launch_ros.substitutions import FindPackagePrefix, FindPackageShare
 from launch_ros.parameter_descriptions import ParameterValue
 from nav2_common.launch import RewrittenYaml
 
 
-# Outdoors (#47) visual SLAM's pose stepped up to 0.25 m in one frame (grass,
-# 2026-12-02); a single step up to this is held briefly instead of restarting
-# perception. Indoors none is tolerated (#25).
-OUTDOOR_MAX_GLITCH_M = 0.3
 
 
 def ui_actions(context):
@@ -51,7 +47,7 @@ def generate_launch_description():
             'robot_description': ParameterValue(Command(['xacro ', urdf_path]), value_type=str),
             'use_sim_time': False,
             'publish_frequency': 30.0, # Force regular updates
-            'ignore_timestamp': False,  # Keep this false to ensure VSLAM gets timed data
+            'ignore_timestamp': False,
         }]
     )
 
@@ -123,19 +119,14 @@ def generate_launch_description():
 
 
 
-    # 2. Perception bring-up (perception.launch.py: camera, visual SLAM, nvblox),
-    # run by the perception watchdog as its child. The watchdog holds the car
-    # through the velocity mux while depth, visual SLAM odometry or the
-    # occupancy grid is stale, and restarts the bring-up when it stalls or
-    # exits (config/perception_watchdog.yaml, issue #14). Perception arguments
-    # (camera_profile, obstacle_band_lower_edge, robot_frame) keep their
-    # defaults; to override one, append name:=value to the watchdog's command.
-    # camera_reset is the watchdog's own: it adds it after a start that never
-    # came up. outdoor:=true reaches the bring-up through the command and also
-    # lets the watchdog tolerate a single pose glitch (#47).
-    # Respawned if it dies; the bring-up it ran is stopped with it.
-    outdoor = LaunchConfiguration('outdoor')
-    outdoor_is_true = ["str('", outdoor, "').lower() in ('true', '1')"]
+    # 2. Perception bring-up (perception.launch.py: the L2 driver, Point-LIO,
+    # lio_odometry.py; #59), run by the perception watchdog as its child. The
+    # watchdog holds the car through the velocity mux while the L2 cloud, its
+    # IMU or the odometry is stale, or the L2's Ethernet link is down, and
+    # restarts the bring-up when it stalls or exits (config/perception_watchdog.yaml,
+    # #14, #60). Its L2 arguments keep their defaults (Ethernet); to override
+    # one, append name:=value to the command. Respawned if it dies; the
+    # bring-up it ran is stopped with it.
     perception_watchdog_node = Node(
         package='rc_hardware_control',
         executable='perception_watchdog.py',
@@ -146,11 +137,25 @@ def generate_launch_description():
         parameters=[PathJoinSubstitution([
             FindPackageShare('rc_hardware_control'), 'config', 'perception_watchdog.yaml'
         ]), {
-            'command': ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py',
-                        ['outdoor:=', outdoor]],
-            'pose.max_glitch_m': ParameterValue(PythonExpression(
-                [f'{OUTDOOR_MAX_GLITCH_M} if ', *outdoor_is_true, ' else 0.0']), value_type=float),
+            'command': ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py'],
         }],
+    )
+
+    # The RealSense, colour only (v3: a camera for people, not for perception),
+    # from l2_record.launch.py without the L2 (the watchdog runs it) and without a bag.
+    camera = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare('rc_hardware_control'), 'launch', 'l2_record.launch.py'])),
+        launch_arguments={'lidar': 'false', 'record': 'false'}.items(),
+    )
+
+    # Loop closure will publish map -> odom (#56); until then they coincide,
+    # and a Goal held in map (ADR-0002) is a Goal in odom.
+    map_to_odom_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='map_to_odom_tf',
+        arguments=['--frame-id', 'map', '--child-frame-id', 'odom'],
     )
 
     # 6. Foxglove
@@ -174,7 +179,7 @@ def generate_launch_description():
             'address': '0.0.0.0',
             'port': 8765,
             # Websocket compression costs a third of a core on the Orin Nano
-            # (bench, 2026-09-14) and starves the perception container.
+            # (bench, 2026-09-14) and starves perception.
             'use_compression': False,
             # Per-client queue before the bridge drops messages. At 100 MB a
             # bridge or link that fell behind queued seconds of data and the
@@ -182,9 +187,9 @@ def generate_launch_description():
             # over 10 s of backlog on the wifi link, so 1 MB.
             'send_buffer_limit': 1000000,
             # Each pattern must match the whole topic name (std::regex_match).
-            # The full-rate images are left out: the infra stream alone is about
-            # 20 Mbit/s and raw depth 24 MB/s (2026-09-16). For those on the
-            # bench, run a second bridge by hand (README).
+            # The full-rate colour image and the raw L2 cloud (~170 KB at 12 Hz,
+            # ~16 Mbit/s) are left out. For those on the bench, run a second
+            # bridge by hand (README).
             'topic_whitelist': [
                             '^/tf', 
                             '/tf_static',
@@ -204,10 +209,9 @@ def generate_launch_description():
                             '/clicked_point',
                             '^/local_costmap/.*',
                             '^/global_costmap/.*',
-                            '^/visual_slam/.*',
-                            '^/nvblox_node/.*',   # includes the mesh, ~30 Mbit/s: leave it out of remote layouts
+                            '/odom',
                         ],
-            # /tf best effort. With a reliable /tf reader here, both /tf writers
+            # /tf best effort. With a reliable /tf reader here, both v2 /tf writers
             # (robot_state_publisher, visual SLAM) at times kept resending to
             # the bridge, ~5000 samples a second each, and heartbeating every
             # /tf reader: ~85k packets a second, 60% of a core here and 45%
@@ -223,8 +227,8 @@ def generate_launch_description():
     # 6b. rosbridge, for browser UIs (Vizanti on the iPad, issues #32, #33).
     # Runs beside foxglove_bridge: each speaks its own protocol. rosapi lets a
     # client list topics and services. Both get the same globs, which keep the
-    # nvblox mesh (~30 Mbit/s) and the full-rate images off the wifi link, as
-    # the Foxglove whitelist does. rosbridge matches with fnmatch globs, and
+    # raw L2 cloud and the full-rate image off the wifi link, as the Foxglove
+    # whitelist does. rosbridge matches with fnmatch globs, and
     # takes each list as one string.
     # /tf: rosbridge 2.0.4 reads it best effort, checked in a container
     # 2026-11-30, so it cannot cause the resends of #17.
@@ -238,9 +242,8 @@ def generate_launch_description():
         'topics_glob': "['/tf', '/tf_static', '/plan', '/local_plan', '/goal_pose', "
                        "'/clicked_point', '/cmd_vel_teleop', "
                        "'/goal_relay/*', '/perception/status', '/session_bag/status', "
-                       "'/nvblox_node/static_occupancy_grid', '/local_costmap/costmap', "
-                       "'/global_costmap/costmap', '/visual_slam/status', "
-                       "'/visual_slam/tracking/odometry', '/camera_preview/image/compressed', "
+                       "'/local_costmap/costmap', '/global_costmap/costmap', "
+                       "'/odom', '/camera_preview/image/compressed', "
                        "'/robot_description', "
                        "'/vizanti/tf_consolidated', '/vizanti/tf_static_consolidated']",
         'services_glob': "['/goal_relay/*', '/perception/reset', '/rosapi/*']",
@@ -273,18 +276,14 @@ def generate_launch_description():
         parameters=[rosbridge_globs],
     )
 
-    # The camera view for Foxglove: visual SLAM's emitter-off infra1 stream,
-    # which has no IR dots, cut to 5 Hz and 424 px wide (estimated under
-    # 1 Mbit/s; measure on the car).
-    # Outside the perception bring-up, so the watchdog's restarts leave it be;
-    # it picks the stream up again when the camera returns.
+    # The camera view for the UI: the colour stream cut to 5 Hz and 424 px wide.
     camera_preview_node = Node(
         package='rc_hardware_control',
         executable='camera_preview.py',
         name='camera_preview',
         output='screen',
         parameters=[{
-            'input_topic': '/emitter_off/infra1/image_rect_raw',
+            'input_topic': '/camera/color/image_raw',
             'output_topic': '/camera_preview/image/compressed',
             'rate_hz': 5.0,
             'max_width': 424,
@@ -295,7 +294,7 @@ def generate_launch_description():
     # The flight recorder. Always on, because the run that needs it is the one
     # nobody expected to need it: a field session that ends in a knock leaves
     # nothing to debug afterwards otherwise. One CSV row every 30 s with the
-    # depth, odometry and occupancy-grid rates, the Perception watchdog's
+    # L2 cloud, IMU and odometry rates, the Perception watchdog's
     # status, power, throttle events and temperatures, and the camera's USB
     # address -- which changes when the camera re-enumerates, so an
     # intermittent camera drop is visible after the fact. Status changes also
@@ -316,14 +315,14 @@ def generate_launch_description():
     # The drive recorder: a rosbag of what the car was told and what it
     # thought it was doing, every session, beside the soak recorder's CSVs.
     # The floor test of 2026-11-25 needed one after the fact twice: odometry
-    # froze at speed and Nav2 drove on (#25), and /visual_slam/status had not
+    # froze at speed and Nav2 drove on (#25), and v2's visual SLAM status had not
     # been kept, so whether tracking was lost could not be told.
     # Small topics only (about 85 MB an hour, measured 2026-11-29). No images. No /tf: a reliable
     # /tf reader made both /tf writers resend at ~5000 samples a second
     # (#17); odometry carries the pose. Ctrl-C closes the bag cleanly.
+    # The L2 cloud is not here: l2_record.launch.py records it on demand.
     SESSION_BAG_TOPICS = [
-        '/visual_slam/tracking/odometry',
-        '/visual_slam/status',
+        '/odom',
         '/perception/status',
         '/cmd_vel_teleop',
         '/cmd_vel_nav',
@@ -406,12 +405,12 @@ def generate_launch_description():
         # script's docstring.
         parameters=[{
             # ADR-0002. Nav2 itself plans in odom until #62; it turns a Goal in map
-            # into odom through map -> odom, which visual SLAM publishes.
+            # into odom through map -> odom (an identity until loop closure, #56).
             'global_frame': 'map',
             'robot_frame': 'base_footprint',
             'action_name': 'navigate_to_pose',
             'status_topic': '/goal_relay/status',
-            'occupancy_grid_topic': '/nvblox_node/static_occupancy_grid',   # what both costmaps read
+            'occupancy_grid_topic': '/global_costmap/costmap',
             'perception_status_topic': '/perception/status',
         }],
     )
@@ -422,8 +421,6 @@ def generate_launch_description():
                               description='Serve the iPad UI (Vizanti) on port 5000'),
         DeclareLaunchArgument('foxglove', default_value='false',
                               description='Run foxglove_bridge on port 8765'),
-        DeclareLaunchArgument('outdoor', default_value='false',
-                              description='Outdoor perception (#47): IR emitter off, one pose glitch tolerated'),
         OpaqueFunction(function=ui_actions),
         robot_state_publisher_node,
         control_node,
@@ -435,11 +432,14 @@ def generate_launch_description():
         rosbridge_node,
         rosapi_node,
         camera_preview_node,
+        camera,
+        map_to_odom_node,
         perception_watchdog_node,
         soak_recorder_node,
         session_bag_node,
 
-        # Start Nav2 after the perception container (up at 4 s) so TFs are ready
+        # Nav2 a little after the rest; it waits for odom -> base_footprint itself
+        # (the L2 takes ~10 s to spin up, then Point-LIO starts the odometry).
         TimerAction(
             period=8.0,
             actions=[nav2_launch, goal_pose_relay_node]

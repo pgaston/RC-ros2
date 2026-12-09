@@ -65,7 +65,7 @@
     "background_color": "#1e2a36"
   },
   "map_grid": {
-    "topic": "/nvblox_node/static_occupancy_grid",
+    "topic": "/global_costmap/costmap",
     "opacity": "0.8",
     "colour_scheme": 0,
     "throttle": "250",

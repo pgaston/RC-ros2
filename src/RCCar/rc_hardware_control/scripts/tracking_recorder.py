@@ -35,7 +35,7 @@ class TrackingRecorder(Node):
     def __init__(self):
         super().__init__('tracking_recorder')
         plan_topic = self._parameter('plan_topic', '/plan')
-        odometry_topic = self._parameter('odometry_topic', '/visual_slam/tracking/odometry')
+        odometry_topic = self._parameter('odometry_topic', '/odom')
         status_topic = self._parameter('status_topic', '/goal_relay/status')
         error_topic = self._parameter('error_topic', '/tracking/cross_track_error')
         output_dir = os.path.expanduser(self._parameter('output_dir', '~/.ros/tracking'))

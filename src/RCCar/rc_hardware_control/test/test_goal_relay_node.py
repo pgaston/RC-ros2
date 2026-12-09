@@ -113,7 +113,7 @@ class Harness:
         self.node.create_subscription(
             String, '/goal_relay/status', lambda m: self.statuses.append(m.data),
             QoSProfile(depth=20, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
-        self._grid = self.node.create_publisher(OccupancyGrid, '/nvblox_node/static_occupancy_grid', 10)
+        self._grid = self.node.create_publisher(OccupancyGrid, '/global_costmap/costmap', 10)
         self._perception = self.node.create_publisher(String, '/perception/status', LATCHED)
         self._plan = self.node.create_publisher(Path, '/plan', 10)
         self.points = self.node.create_publisher(PointStamped, '/clicked_point', 10)

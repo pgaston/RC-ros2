@@ -42,7 +42,7 @@ def test_a_goal_is_measured_and_summarised(tmp_path):
     try:
         status = node.create_publisher(String, '/goal_relay/status', 10)
         plan = node.create_publisher(Path, '/plan', 10)
-        odometry = node.create_publisher(Odometry, '/visual_slam/tracking/odometry', 10)
+        odometry = node.create_publisher(Odometry, '/odom', 10)
         errors = []
         node.create_subscription(Float32, '/tracking/cross_track_error', lambda m: errors.append(m.data), 10)
 
