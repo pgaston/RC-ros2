@@ -73,6 +73,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_l2_test_launch test/test_l2_test_launch.py)
   # The L2 recording launch (#54): recorded topics, colour-only camera.
   ament_add_pytest_test(test_l2_record_launch test/test_l2_record_launch.py)
+  # Low battery (#64): when to announce it; pure Python.
+  ament_add_pytest_test(test_low_battery_policy test/test_low_battery_policy.py)
   # odom -> base_footprint from Point-LIO's IMU pose; pure numpy.
   ament_add_pytest_test(test_lio_odometry test/test_lio_odometry.py)
   # The decayed L2 cloud for Vizanti; pure numpy.
