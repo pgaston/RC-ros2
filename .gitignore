@@ -4,6 +4,7 @@ log/
 src/isaac_ros_common
 src/vizanti
 src/unilidar_sdk2
+src/point_lio_ros2
 
 __pycache__/
 

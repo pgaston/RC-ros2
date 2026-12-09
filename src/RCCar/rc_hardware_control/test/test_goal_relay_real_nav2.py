@@ -58,8 +58,8 @@ class World:
         n = self.node
         n.create_subscription(String, '/goal_relay/status', lambda m: self.statuses.append(m.data), 50)
         self._tf = TransformBroadcaster(n)
-        self._odom = n.create_publisher(Odometry, '/visual_slam/tracking/odometry', 10)
-        self._grid = n.create_publisher(OccupancyGrid, '/nvblox_node/static_occupancy_grid', 10)
+        self._odom = n.create_publisher(Odometry, '/odom', 10)
+        self._grid = n.create_publisher(OccupancyGrid, '/global_costmap/costmap', 10)
         self._perception = n.create_publisher(String, '/perception/status', LATCHED)
         self.goal = n.create_publisher(PoseStamped, '/goal_pose', 10)
         self.stop = n.create_publisher(String, '/goal_relay/cancel', 10)
@@ -81,7 +81,13 @@ class World:
         t.header.stamp = self.node.get_clock().now().to_msg()
         t.header.frame_id, t.child_frame_id = 'odom', 'base_footprint'
         t.transform.rotation.w = 1.0
-        self._tf.sendTransform(t)
+        # map -> odom as loop closure publishes it: Goals are in map (ADR-0002),
+        # and bt_navigator turns them into its own global frame, odom.
+        m = TransformStamped()
+        m.header.stamp = t.header.stamp
+        m.header.frame_id, m.child_frame_id = 'map', 'odom'
+        m.transform.rotation.w = 1.0
+        self._tf.sendTransform([m, t])
         odom = Odometry()
         odom.header = t.header
         odom.child_frame_id = 'base_footprint'
@@ -135,7 +141,7 @@ class World:
 
     def send(self, x):
         msg = PoseStamped()
-        msg.header.frame_id = 'odom'
+        msg.header.frame_id = 'map'
         msg.pose.position.x = float(x)
         self.goal.publish(msg)
 

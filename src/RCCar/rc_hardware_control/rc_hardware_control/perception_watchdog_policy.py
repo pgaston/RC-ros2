@@ -6,22 +6,24 @@ stream silent for longer than its timeout is stale and the car is held. A
 stream that published since the start and then stays silent for
 restart_after_s, or one that has not published startup_grace_s after the
 start, gets the bring-up stopped and started again. Losing perception, by that
-stop or by an unexpected exit, cancels the Goal: visual SLAM restarts its odom
+stop or by an unexpected exit, cancels the Goal: the odometry restarts its odom
 frame at the origin, where the Goal no longer means anything.
+
+The L2 bring-up (v3, #60): the streams are the L2 cloud, its IMU and the LIO
+odometry. A jump in odom is an odometry failure and restarts the bring-up; a
+Correction (map -> odom from loop closure) never reaches the watchdog, which
+judges odom only. With the L2's Ethernet link down (no carrier) the car is held
+and the status says so, and nothing is restarted while it is down: a restart
+cannot bring a cable back. Once the link returns, the streams are judged again,
+and the silence while it was down restarts the bring-up, which the odometry
+needs anyway after a gap.
 
 A pose that jumped restarts perception too, and a car that is driven without
 its pose moving is latched: held until reset() (#25). A pose that looks calm
 again afterwards is not evidence it is right, so neither is released by itself.
 The exception is a glitch (#47): a single short step the pose monitor
-tolerates outdoors. It holds the car for glitch_hold_s, with the Goal and the
-map kept, and then lets it drive on; a second soon after is a jump.
-
-A start that follows a start which never became healthy resets the camera. On
-the bench (2026-09-14) a camera left wedged by a USB reset failed every plain
-restart with USB protocol errors on its depth interfaces; a restart alone does
-not clear that, and a hardware reset is the next thing short of a replug. The
-first start, and a restart after perception was healthy, do not reset: a reset
-re-enumerates the camera and costs a few seconds.
+tolerates. It holds the car for glitch_hold_s, with the Goal and the map kept,
+and then lets it drive on; a second soon after is a jump.
 """
 from dataclasses import dataclass
 from typing import Dict, Iterable, NamedTuple, Optional, Tuple
@@ -44,7 +46,6 @@ class Timing:
 class Decision(NamedTuple):
     hold: bool           # keep the car stopped
     start: bool          # start the perception bring-up now
-    reset_camera: bool   # with start: the last start never became healthy, reset the camera
     stop: bool           # stop the running bring-up so it can start again
     cancel_goals: bool   # perception was lost; the Goal is in an odom frame about to reset
     status: str          # '<state>' or '<state>: <reason>'
@@ -77,7 +78,7 @@ class WatchdogPolicy:
         self._heard: Dict[str, float] = {}
         self._cancel_pending = False
         self._came_up = False        # this start has been healthy
-        self._last_start_failed = False
+        self._link_down: Optional[str] = None   # why the sensor link is down
         self._jump: Optional[str] = None       # a pose jump not acted on yet
         self._latched: Optional[str] = None    # held until reset()
         self._glitch: Optional[Tuple[float, str]] = None   # (held until, reason)
@@ -103,7 +104,6 @@ class WatchdogPolicy:
             self._cancel_pending = True
             self._down_reason = ('perception could not start' if returncode is None
                                  else f'perception exited with code {returncode}')
-        self._last_start_failed = not self._came_up
         self._started_at = None
         self._exited_at = now
         self._stopping = False
@@ -115,6 +115,13 @@ class WatchdogPolicy:
             raise KeyError(stream)
         if self._started_at is not None and not self._stopping:
             self._heard[stream] = now
+
+    def link(self, down_reason: Optional[str]) -> None:
+        """The sensor link's state: None when up, else why it is down. Going
+        down cancels the Goal; the car is held until it is back."""
+        if down_reason is not None and self._link_down is None and self._started_at is not None:
+            self._cancel_pending = True
+        self._link_down = down_reason
 
     @property
     def judging_pose(self) -> bool:
@@ -158,14 +165,14 @@ class WatchdogPolicy:
 
         if self._started_at is None:
             if self._exited_at is None or now - self._exited_at >= self._timing.restart_delay_s:
-                if self._last_start_failed:
-                    return Decision(True, True, True, False, cancel,
-                                    'starting: resetting the camera, the last start never came up')
-                return Decision(True, True, False, False, cancel, 'starting')
-            return Decision(True, False, False, False, cancel, f'down: {self._down_reason}')
+                return Decision(True, True, False, cancel, 'starting')
+            return Decision(True, False, False, cancel, f'down: {self._down_reason}')
 
         if self._stopping:
-            return Decision(True, False, False, False, cancel, f'restarting: {self._down_reason}')
+            return Decision(True, False, False, cancel, f'restarting: {self._down_reason}')
+
+        if self._link_down is not None:
+            return Decision(True, False, False, cancel, f'stale: {self._link_down}')
 
         stale, waiting, restart_reason = [], [], self._jump
         self._jump = None
@@ -183,10 +190,10 @@ class WatchdogPolicy:
         if restart_reason is not None:
             self._stopping = True
             self._down_reason = restart_reason
-            return Decision(True, False, False, True, True, f'restarting: {restart_reason}')
+            return Decision(True, False, True, True, f'restarting: {restart_reason}')
         if stale:
-            return Decision(True, False, False, False, cancel, 'stale: ' + ', '.join(stale))
+            return Decision(True, False, False, cancel, 'stale: ' + ', '.join(stale))
         if waiting:
-            return Decision(True, False, False, False, cancel, 'starting: waiting for ' + ', '.join(waiting))
+            return Decision(True, False, False, cancel, 'starting: waiting for ' + ', '.join(waiting))
         self._came_up = True
-        return Decision(False, False, False, False, cancel, 'healthy')
+        return Decision(False, False, False, cancel, 'healthy')

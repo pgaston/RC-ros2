@@ -26,10 +26,11 @@ ament_python_install_package(${PROJECT_NAME})
 install(
   PROGRAMS
     scripts/camera_preview.py
+    scripts/cloud_accumulator.py
     scripts/cmd_vel_logger.py
-    scripts/frame_rename.py
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
+    scripts/lio_odometry.py
     scripts/perception_watchdog.py
     scripts/send_goal.py
     scripts/session_bag.py
@@ -71,6 +72,14 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_l2_test_launch test/test_l2_test_launch.py)
   # The L2 recording launch (#54): recorded topics, colour-only camera.
   ament_add_pytest_test(test_l2_record_launch test/test_l2_record_launch.py)
+  # Low battery (#64): when to announce it; pure Python.
+  ament_add_pytest_test(test_low_battery_policy test/test_low_battery_policy.py)
+  # odom -> base_footprint from Point-LIO's IMU pose; pure numpy.
+  ament_add_pytest_test(test_lio_odometry test/test_lio_odometry.py)
+  # The decayed L2 cloud for Vizanti; pure numpy.
+  ament_add_pytest_test(test_cloud_accumulator test/test_cloud_accumulator.py)
+  # Without motor control: the L2 bring-up under the watchdog, camera, UI, Nav2.
+  ament_add_pytest_test(test_sensors_launch test/test_sensors_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()
 

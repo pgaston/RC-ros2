@@ -4,9 +4,9 @@
 A point clicked in Foxglove (/clicked_point, PointStamped) or a pose
 (/goal_pose, PoseStamped) asks for a Goal; both behave the same, and only the
 position is used. The relay admits it only when Nav2's action server is up,
-the transform from the global frame (odom) to the robot frame exists, an
-occupancy grid has arrived, and the perception watchdog reports healthy. An
-admitted Goal is transformed into odom, faces along the bearing from the car
+the transform from the global frame (map, ADR-0002) to the robot frame exists,
+an occupancy grid has arrived, and the perception watchdog reports healthy. An
+admitted Goal is transformed into the global frame, faces along the bearing from the car
 (goal_relay_policy.goal_heading), and goes to navigate_to_pose. A new Goal
 replaces the current one: the current one is reported aborted and cancelled,
 then, once Nav2 has finished with it, the new one is sent. Sent sooner, the new
@@ -36,9 +36,11 @@ Status topic, for Foxglove and for any program that sends the car somewhere
   /goal_relay/status  std_msgs/String, reliable, transient local with depth 1
                       (a late subscriber gets the latest), one message per
                       change, '<value>: <reason>'; split on the first ': '.
-  accepted  Nav2 took the Goal; the reason gives its position and heading in odom
+  accepted  Nav2 took the Goal; the reason gives its position and heading in the
+            global frame
   rejected  refused without driving: the relay is not ready (the reason names
-            the missing fact), the Goal could not be transformed into odom,
+            the missing fact), the Goal could not be transformed into the
+            global frame,
             Nav2 refused it, or Nav2 found no path to it (a Goal in a wall)
   arrived   within the Arrival tolerance
   stuck     Nav2 gave up after at least one Recovery
@@ -93,7 +95,7 @@ ANSWER_TIMEOUT_S = 5.0
 
 # How much /tf a Goal request can see. Every dynamic transform on the car is
 # published at 30 Hz; one published less often than this would be missed, and a
-# car pose older than this (visual SLAM stopped) counts as no recent transform.
+# car pose older than this (the odometry stopped) counts as no recent transform.
 TF_KEEP_S = 2.0
 
 
@@ -151,11 +153,11 @@ class SentGoal:
 class GoalRelay(Node):
     def __init__(self):
         super().__init__('goal_pose_relay')
-        self._global_frame = self._parameter('global_frame', 'odom')
+        self._global_frame = self._parameter('global_frame', 'map')   # ADR-0002
         self._robot_frame = self._parameter('robot_frame', 'base_footprint')
         self._action = self._parameter('action_name', 'navigate_to_pose')
         status_topic = self._parameter('status_topic', '/goal_relay/status')
-        grid_topic = self._parameter('occupancy_grid_topic', '/nvblox_node/static_occupancy_grid')
+        grid_topic = self._parameter('occupancy_grid_topic', '/global_costmap/costmap')
         perception_topic = self._parameter('perception_status_topic', '/perception/status')
         plan_topic = self._parameter('plan_topic', '/plan')
         pose_topic = self._parameter('pose_topic', '/goal_pose')

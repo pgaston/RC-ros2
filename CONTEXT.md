@@ -107,11 +107,11 @@ The only NavigateToPose client. Owns Goal admission, preemption, and outcome, an
 _Avoid_: Goal server, nav client, brain
 
 **Perception bring-up**:
-The launch module that starts the depth camera, the emitter splitter, visual SLAM, and nvblox together. Its interface is the camera profile, the obstacle band lower edge, the robot frame, and whether to reset the camera first. Run by the Perception watchdog in the full launch, and included by a camera-only launch.
+The launch module that starts the L2 driver, the lidar-inertial odometry (Point-LIO) and the relay that turns it into odom -> base_footprint, together; any of them exiting ends all of them. Its interface is the L2 transport and addresses, and whether to run the odometry. Run by the Perception watchdog in the full launch and in the launch without motor control. The camera is not part of it: in v3 it is for people, not perception.
 _Avoid_: Sensor stack, camera launch
 
 **Vehicle geometry**:
-The measured dimensions in the URDF xacro properties, the single source for every derived value: controller wheel radius and wheelbase, costmap footprint, minimum turning radius floor, Arrival tolerance, and the obstacle band lower edge. A test asserts the derived values match.
+The measured dimensions in the URDF xacro properties, the single source for every derived value: controller wheel radius and wheelbase, costmap footprint, minimum turning radius floor, Arrival tolerance, the L2 mount, and the obstacle band lower edge (the tallest step the car climbs). A test asserts the derived values match.
 _Avoid_: Robot params, dimensions config
 
 **Velocity mux**:
@@ -119,7 +119,7 @@ The only publisher the Steering controller listens to. Merges the teleop source,
 _Avoid_: Twist mux, cmd_vel mux, arbiter, deadman node
 
 **Perception watchdog**:
-The owner of the Perception bring-up in the full launch. Runs it as a child process, holds the car through the Velocity mux while depth, visual SLAM odometry or the occupancy grid is stale, and when a stream stalls or the bring-up exits it cancels the Goal and restarts the bring-up, resetting the camera if the last start never came up. Also judges visual SLAM's pose: a jump cancels the Goal and restarts the bring-up; Nav2 driving without the pose moving cancels the Goal and latches the hold until an operator resets it. Publishes starting, healthy, stale, latched, restarting, and down on a status topic.
+The owner of the Perception bring-up. Runs it as a child process, holds the car through the Velocity mux while the L2 cloud, the L2 IMU or the odometry is stale, and when a stream stalls or the bring-up exits it cancels the Goal and restarts the bring-up. A missing Ethernet link to the L2 holds the car and says so, without restarting anything until the link is back. Also judges the odometry in odom: a jump cancels the Goal and restarts the bring-up, while a Correction is never a failure; Nav2 driving without the pose moving cancels the Goal and latches the hold until an operator resets it. Publishes starting, healthy, stale, latched, restarting, and down on a status topic.
 _Avoid_: Camera watchdog, supervisor, heartbeat, perception monitor
 
 **Hardware interface**:

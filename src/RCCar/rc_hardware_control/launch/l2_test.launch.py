@@ -12,6 +12,11 @@ add /unilidar/cloud. The driver publishes unilidar_imu_initial -> unilidar_imu
 (the L2's own IMU attitude) and unilidar_imu -> unilidar_lidar; this launch adds
 <parent_frame> -> unilidar_imu_initial for where the L2 sits.
 
+car_tree:=true is for the car (sensors.launch.py sets it): the driver's /tf goes
+to /unilidar/tf instead, so its attitude TF stays off the car's tree (v3 spec,
+Frames), and this launch publishes no mount: the URDF fixes the L2 to base_link
+from Vehicle geometry (#57), and the mount_* arguments do not apply.
+
 Needs the driver built first: scripts/fetch_unilidar.sh, then
 colcon build --packages-up-to unitree_lidar_ros2 rc_hardware_control.
 """
@@ -33,6 +38,10 @@ TRANSPORTS = {
 }
 
 
+def is_true(value):
+    return str(value).lower() in ('true', '1')
+
+
 def lidar_actions(context):
     """The L2 driver, or a message if it is not built here. Looked up first: a
     missing package would otherwise end the launch with a traceback."""
@@ -43,11 +52,13 @@ def lidar_actions(context):
     transport = LaunchConfiguration('transport').perform(context).lower()
     if transport not in TRANSPORTS:
         return [LogInfo(msg=f"transport must be one of {sorted(TRANSPORTS)}, not '{transport}'.")]
+    car_tree = is_true(LaunchConfiguration('car_tree').perform(context))
     return [Node(
         package=PACKAGE,
         executable='unitree_lidar_ros2_node',
         name='unitree_lidar',
         output='screen',
+        remappings=[('/tf', '/unilidar/tf')] if car_tree else [],
         parameters=[{
             **TRANSPORTS[transport],
             'use_system_timestamp': True,
@@ -67,6 +78,29 @@ def lidar_actions(context):
             'imu_frame': 'unilidar_imu',
             'imu_topic': 'unilidar/imu',
         }],
+    )]
+
+
+def mount_actions(context):
+    """Where the L2 sits on the bench: parent_frame -> unilidar_imu_initial, with
+    the driver's attitude TF below it. On the car (car_tree), nothing: the URDF
+    has the mount."""
+    if is_true(LaunchConfiguration('car_tree').perform(context)):
+        return []
+    return [Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='l2_mount_tf',
+        arguments=[
+            '--x', LaunchConfiguration('mount_x'),
+            '--y', LaunchConfiguration('mount_y'),
+            '--z', LaunchConfiguration('mount_z'),
+            '--roll', LaunchConfiguration('mount_roll'),
+            '--pitch', LaunchConfiguration('mount_pitch'),
+            '--yaw', LaunchConfiguration('mount_yaw'),
+            '--frame-id', LaunchConfiguration('parent_frame'),
+            '--child-frame-id', 'unilidar_imu_initial',
+        ],
     )]
 
 
@@ -90,23 +124,9 @@ def generate_launch_description():
         DeclareLaunchArgument('mount_yaw', default_value='0.0'),
         DeclareLaunchArgument('foxglove', default_value='true',
                               description="false if the full launch's bridge is already up"),
+        DeclareLaunchArgument('car_tree', default_value='false',
+                              description='true: on the car, the URDF has the mount; driver TF off /tf'),
     ]
-
-    mount_tf = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='l2_mount_tf',
-        arguments=[
-            '--x', LaunchConfiguration('mount_x'),
-            '--y', LaunchConfiguration('mount_y'),
-            '--z', LaunchConfiguration('mount_z'),
-            '--roll', LaunchConfiguration('mount_roll'),
-            '--pitch', LaunchConfiguration('mount_pitch'),
-            '--yaw', LaunchConfiguration('mount_yaw'),
-            '--frame-id', LaunchConfiguration('parent_frame'),
-            '--child-frame-id', 'unilidar_imu_initial',
-        ],
-    )
 
     # Same settings as the full launch's bridge, without its kill_after wrapper.
     foxglove = Node(
@@ -121,4 +141,5 @@ def generate_launch_description():
         }],
     )
 
-    return LaunchDescription(args + [OpaqueFunction(function=lidar_actions), mount_tf, foxglove])
+    return LaunchDescription(args + [OpaqueFunction(function=lidar_actions),
+                                   OpaqueFunction(function=mount_actions), foxglove])

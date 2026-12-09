@@ -2,7 +2,7 @@
 """Send one Goal through the goal relay's service and say what became of it.
 
   ros2 run rc_hardware_control send_goal.py 1.2           1.2 m ahead of the car
-  ros2 run rc_hardware_control send_goal.py 2 0.5 --frame odom
+  ros2 run rc_hardware_control send_goal.py 2 0.5 --frame map
 
 A Goal published once on /goal_pose can be lost without an answer (#30); the
 service always answers. This never sends again by itself: a repeated Goal

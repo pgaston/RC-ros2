@@ -17,7 +17,7 @@
 
   No spin, no drive-on-heading, no assisted teleop: a car cannot turn in
   place, and the reverse here is the only time it drives backwards. No
-  costmap clearing either: nvblox republishes the whole grid every second.
+  costmap clearing either: the obstacle layer clears along every L2 ray.
 -->
 <root main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">

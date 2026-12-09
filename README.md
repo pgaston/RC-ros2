@@ -3,6 +3,9 @@ cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
 
 source ./source_dev.sh && source install/setup.bash 
 
+# sensors only - camera, L2
+ros2 launch rc_hardware_control sensors.launch.py
+
 
 
 
@@ -134,8 +137,20 @@ source install/setup.bash
 
 4. Launch
 
-# camera only (RealSense, visual SLAM, nvblox; no ros2_control, no Nav2)
-ros2 launch rc_hardware_control perception_only.launch.py
+# v3 without motor control: L2 + RealSense colour (PCA9685 off, no VESC yet)
+#   The perception watchdog runs the L2 bring-up (perception.launch.py: driver, Point-LIO,
+#   lio_odometry.py) and restarts it when it stalls; /perception/status says why it is not
+#   healthy (e.g. 'stale: L2 link down: no carrier on enP8p1s0'). Point-LIO is built once:
+#   scripts/fetch_point_lio.sh, rebuild the image for pcl_ros, then
+#   colcon build --packages-select point_lio --cmake-args -DCMAKE_BUILD_TYPE=Release
+#   (lio:=false: the driver alone). odom -> base_footprint and /odom at 12 Hz, ~25% of a core.
+#   Vizanti http://<car>:5000 shows the last 2 s of the L2 cloud top-down (cloud_accumulator.py,
+#   2 Hz, 0.1 m voxels; Vizanti has no decay of its own), a colour preview and the perception
+#   status with RESET; if it shows an old layout, Settings > Reset Layout to default. Fixed frame
+#   odom to see the car move. Foxglove ws://<car>:8765 as usual.
+#   nav:=true adds Nav2 and the Goal relay on the L2 costmap: click a Goal, see the plan (nothing drives).
+#   record:=true also writes the MCAP bag (as l2_record.launch.py); ui:=false leaves out Vizanti.
+ros2 launch rc_hardware_control sensors.launch.py
 
 # everything
 source ./source_dev.sh && source install/setup.bash 
@@ -152,7 +167,7 @@ ros2 run rc_hardware_control send_goal.py 1.2
 ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: odom}, pose: {position: {x: 2.0, y: 0.0}}}"
 # what happened: accepted, then arrived, stuck, aborted or rejected, each with a reason.
 # A Goal published once on a topic can be lost with no status (issue #30); send_goal.py always answers.
-# Goals are rejected until visual SLAM, the occupancy grid and /perception/status are ready.
+# Goals are rejected until the odometry, the costmap and /perception/status are ready.
 ros2 topic echo /goal_relay/status
 
 5. Test
@@ -186,9 +201,9 @@ source install/setup.bash
 ros2 launch rc_hardware_control l2_test.launch.py
 #   mount_pitch:=0.5 for tilted down (radians), mount_x/y/z for where it sits, foxglove:=false
 #   if the full launch is already running its bridge.
-#   Running it beside the full launch gives unilidar_imu two parents (the URDF's base_link
-#   and the driver's unilidar_imu_initial), so TF through it is unreliable; run it alone
-#   until #56 takes the driver's own TF off the car's tree.
+#   This is the bench launch: run it alone. The full and sensors launches run the L2 themselves
+#   (through the perception watchdog, with car_tree:=true: the driver's TF on /unilidar/tf, the
+#   mount from the URDF), and a second driver would fight the first for the L2.
 ros2 topic hz /unilidar/cloud    # and /unilidar/imu
 # Expect ~12 Hz cloud and ~250 Hz IMU. The launch sends the L2 its work mode (IMU on), but the
 #   L2 applies a mode change only after a power cycle: if /unilidar/imu is silent (and so no
@@ -310,14 +325,14 @@ sudo nmcli radio wifi on
 nmcli radio wifi
 
 # RealSense recovery (camera "NOT found", "Cannot identify /dev/videoN", "RGB modules inconsistency")
-# In the full launch the perception watchdog recovers on its own: it holds the car while
-# depth, visual SLAM odometry or the occupancy grid is stale, and restarts the perception
-# bring-up after 5 s of silence or when it exits (issue #14). Watch /perception/status.
+# v3: the camera is colour only and outside perception; the watchdog watches the L2 cloud,
+# IMU and /odom instead (#60). It holds the car while one is stale or the L2 link is down,
+# and restarts the L2 bring-up after 5 s of silence or when it exits. Watch /perception/status.
 # It also cancels the Goal and holds when the pose jumps (perception restarts) or Nav2 drives
 # without the pose moving ('latched', issue #25). Check the car, then release the latch:
 #   ros2 service call /perception/reset std_srvs/srv/Trigger
 # A running camera node does not recover from a re-enumeration by itself (4.51.1 or
-# 4.56.4); only a new start finds the camera. perception_only.launch.py has no watchdog.
+# 4.56.4); only a new start finds the camera.
 # The container bind-mounts /dev live (docker/.isaac_ros_dev-dockerargs), so a camera that
 # re-enumerated is found by the next start. No unplug, no udev reload, no container restart.
 # To force a re-enumeration, from the host, no sudo needed:
@@ -377,8 +392,7 @@ usbreset
 colcon build --packages-select rc_car_interfaces rc_hardware_control  --symlink-install
 source install/setup.bash
 
-ros2 launch rc_hardware_control perception_only.launch.py
-## time sync check
+## time sync check (v2)
 ros2 run tf2_ros tf2_monitor base_link camera_infra1_optical_frame
 
 

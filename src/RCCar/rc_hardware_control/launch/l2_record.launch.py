@@ -8,6 +8,10 @@ colour only, and session_bag.py writing MCAP.
     ros2 launch rc_hardware_control l2_record.launch.py camera:=false     # L2 only
     ros2 launch rc_hardware_control l2_record.launch.py raw_color:=true   # lossless colour
     ros2 launch rc_hardware_control l2_record.launch.py foxglove:=false
+    ros2 launch rc_hardware_control l2_record.launch.py record:=false     # sensors, no bag
+
+lidar:=false leaves out the L2 bench launch (driver, mount TF, Foxglove), for a
+launch that runs the L2 itself (sensors.launch.py, through the watchdog).
 
 Every l2_test.launch.py argument passes through (transport, mount_pitch, ...).
 Bags go to ~/.ros/bags/l2/session_<date>-<time>, which is runs/bags/l2 in the
@@ -66,6 +70,8 @@ def camera_parameters(color_profile):
 
 
 def recorder_actions(context):
+    if not is_true(LaunchConfiguration('record').perform(context)):
+        return []
     topics = bag_topics(LaunchConfiguration('camera').perform(context),
                         LaunchConfiguration('raw_color').perform(context))
     return [Node(
@@ -92,12 +98,17 @@ def generate_launch_description():
         DeclareLaunchArgument('raw_color', default_value='false',
                               description='true records raw colour (~0.8 GB/min) instead of JPEG'),
         DeclareLaunchArgument('output_dir', default_value='~/.ros/bags/l2'),
+        DeclareLaunchArgument('lidar', default_value='true',
+                              description='false: the L2 runs elsewhere; camera and recorder only'),
+        DeclareLaunchArgument('record', default_value='true',
+                              description='false runs the L2 and camera without writing a bag'),
     ]
 
     # Launch configurations pass down to an include, so l2_test.launch.py's
     # own arguments can be given on this launch's command line.
     l2 = IncludeLaunchDescription(PythonLaunchDescriptionSource(PathJoinSubstitution([
-        FindPackageShare('rc_hardware_control'), 'launch', 'l2_test.launch.py'])))
+        FindPackageShare('rc_hardware_control'), 'launch', 'l2_test.launch.py'])),
+        condition=IfCondition(LaunchConfiguration('lidar')))
 
     camera = Node(
         condition=IfCondition(LaunchConfiguration('camera')),

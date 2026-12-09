@@ -83,3 +83,14 @@ def test_the_camera_node_is_conditional_and_the_l2_launch_included(module):
     assert camera.condition.evaluate(context(module))
     (include,) = [e for e in entities if isinstance(e, IncludeLaunchDescription)]
     assert 'l2_test.launch.py' in include.launch_description_source.location
+
+
+def test_record_false_runs_no_recorder(module):
+    assert module.recorder_actions(context(module, record='false')) == []
+
+
+def test_lidar_false_leaves_the_l2_launch_out(module):
+    (include,) = [e for e in module.generate_launch_description().entities
+                  if isinstance(e, IncludeLaunchDescription)]
+    assert include.condition.evaluate(context(module))
+    assert not include.condition.evaluate(context(module, lidar='false'))

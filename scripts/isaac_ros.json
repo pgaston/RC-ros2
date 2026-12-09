@@ -25,14 +25,10 @@
         "frame": "map"
       },
       "topics": {
-        "/visual_slam/tracking/odometry": {
+        "/odom": {
           "visible": true
         },
-        "/visual_slam/vis/landmarks_cloud": {
-          "visible": true,
-          "colorMode": "rgb"
-        },
-        "/nvblox_node/mesh": {
+        "/global_costmap/costmap": {
           "visible": true
         }
       },
@@ -42,7 +38,7 @@
       }
     },
     "Image!3m9j1p": {
-      "cameraTopic": "/camera/camera/color/image_raw"
+      "cameraTopic": "/camera/color/image_raw"
     },
     "Teleop!4k2l8v": {
       "topic": "/cmd_vel_teleop",

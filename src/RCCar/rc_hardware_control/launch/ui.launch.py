@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from launch import LaunchDescription
-from launch.substitutions import PathJoinSubstitution
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
@@ -28,7 +29,7 @@ def generate_launch_description():
                 'compression': 'cbor',
                 # Served to a browser with no saved settings of its own.
                 'default_widget_config': PathJoinSubstitution([
-                    FindPackageShare('rc_hardware_control'), 'config', 'vizanti_layout.json']),
+                    FindPackageShare('rc_hardware_control'), 'config', LaunchConfiguration('layout')]),
             }],
         ),
         # Merges /tf into the one topic the page reads, at 30 Hz at most.

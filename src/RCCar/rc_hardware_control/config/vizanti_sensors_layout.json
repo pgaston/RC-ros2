@@ -1,0 +1,135 @@
+{
+ "navbar": [
+  {
+   "type": "settings",
+   "id": "settings_default"
+  },
+  {
+   "type": "rosbridge",
+   "id": "rosbridge_default"
+  },
+  {
+   "type": "grid",
+   "id": "grid_default"
+  },
+  {
+   "type": "map",
+   "id": "map_grid"
+  },
+  {
+   "type": "path",
+   "id": "path_plan"
+  },
+  {
+   "type": "robotmodel",
+   "id": "robot"
+  },
+  {
+   "type": "pointcloud",
+   "id": "l2_cloud"
+  },
+  {
+   "type": "compressedimage",
+   "id": "camera"
+  },
+  {
+   "type": "simplegoal",
+   "id": "goal"
+  },
+  {
+   "type": "button",
+   "id": "stop"
+  },
+  {
+   "type": "inspector",
+   "id": "goal_status"
+  },
+  {
+   "type": "inspector",
+   "id": "perception_status"
+  },
+  {
+   "type": "button",
+   "id": "perception_reset"
+  }
+ ],
+ "view": {
+  "center": {
+   "x": 0,
+   "y": 0
+  },
+  "scale": 50
+ },
+ "settings_default": {
+  "fixed_frame": "base_footprint",
+  "background_color": "#1e2a36"
+ },
+ "robot": {
+  "frame": "base_footprint",
+  "sprite": "rccar",
+  "opacity": "1.0",
+  "length": "0.44",
+  "offset_x": "0",
+  "offset_y": "0",
+  "offset_yaw": "0"
+ },
+ "camera": {
+  "topic": "/camera_preview/image/compressed",
+  "opacity": "0.9",
+  "throttle": "200",
+  "width": "320",
+  "img_offset_x": "20%",
+  "img_offset_y": "75%",
+  "rotation": "0",
+  "last_natural_width": 424,
+  "last_natural_height": 318
+ },
+ "l2_cloud": {
+  "topic": "/unilidar/cloud_accumulated",
+  "opacity": "0.8",
+  "thickness": "0.03",
+  "color": "#ff8c1a",
+  "throttle": "0",
+  "max_points": "15000",
+  "colour_count": "5",
+  "colour_override": true
+ },
+ "map_grid": {
+  "topic": "/global_costmap/costmap",
+  "opacity": "0.8",
+  "colour_scheme": 0,
+  "throttle": "250",
+  "use_timestamp": false
+ },
+ "path_plan": {
+  "topic": "/plan",
+  "color": "#54db67",
+  "throttle": "200",
+  "opacity": "1.0"
+ },
+ "goal": {
+  "topic": "/goal_pose"
+ },
+ "stop": {
+  "topic": "/goal_relay/cancel",
+  "text": "STOP",
+  "typedict": {
+   "/goal_relay/cancel": "std_msgs/msg/String"
+  }
+ },
+ "goal_status": {
+  "topic": "/goal_relay/status",
+  "throttle": "200"
+ },
+ "perception_status": {
+  "topic": "/perception/status",
+  "throttle": "200"
+ },
+ "perception_reset": {
+  "topic": "/perception/reset",
+  "text": "RESET",
+  "typedict": {
+   "/perception/reset": "std_srvs/srv/Trigger"
+  }
+ }
+}

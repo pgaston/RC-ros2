@@ -4,8 +4,8 @@
 Run it next to the full launch, with the car still and no Goals:
   ros2 run rc_hardware_control soak_recorder.py
 Every period_s it appends one row to soak_<start>.csv in output_dir:
-  - message rates of depth camera_info, visual SLAM odometry and the nvblox
-    occupancy grid (counted without decoding)
+  - message rates of the L2 cloud, the L2 IMU and the LIO odometry (/odom),
+    the streams the perception watchdog watches (counted without decoding)
   - the perception watchdog's status
   - Jetson VDD_IN voltage, current and power, over-current throttle events,
     temperatures, load
@@ -17,8 +17,8 @@ being discovered, is left out of its lowest rates.
 The Jetson cannot see the battery voltage (see jetson_health.py). Read the
 battery at the start and at the end.
 
-Parameters: period_s, output_dir, and per stream <name>_topic for depth,
-odometry and occupancy_grid.
+Parameters: period_s, output_dir, and per stream <name>_topic for cloud,
+imu and odometry.
 """
 import csv
 import datetime
@@ -26,19 +26,19 @@ import os
 import time
 
 import rclpy
-from nav_msgs.msg import OccupancyGrid, Odometry
+from nav_msgs.msg import Odometry
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
-from sensor_msgs.msg import CameraInfo
+from sensor_msgs.msg import Imu, PointCloud2
 from std_msgs.msg import String
 
 from rc_hardware_control.jetson_health import TEMPERATURE_ZONES, read_health
 
 STREAMS = {
-    'depth': ('/depth/camera_info', CameraInfo),
-    'odometry': ('/visual_slam/tracking/odometry', Odometry),
-    'occupancy_grid': ('/nvblox_node/static_occupancy_grid', OccupancyGrid),
+    'cloud': ('/unilidar/cloud', PointCloud2),
+    'imu': ('/unilidar/imu', Imu),
+    'odometry': ('/odom', Odometry),
 }
 COLUMNS = (['time', 'elapsed_s'] + [f'{name}_hz' for name in STREAMS] + ['perception']
            + ['vdd_in_v', 'vdd_in_a', 'vdd_in_w', 'oc_events', 'current_alarm']
@@ -144,8 +144,8 @@ class SoakRecorder(Node):
 
         if s['windows'] % max(1, round(60.0 / self._period_s)) == 0:
             self.get_logger().info(
-                f"{(now - self._began) / 60:.0f} min: depth {rates['depth']:.0f} Hz, "
-                f"odometry {rates['odometry']:.0f} Hz, grid {rates['occupancy_grid']:.1f} Hz, "
+                f"{(now - self._began) / 60:.0f} min: cloud {rates['cloud']:.0f} Hz, "
+                f"imu {rates['imu']:.0f} Hz, odometry {rates['odometry']:.0f} Hz, "
                 f"perception {self._perception}, VDD_IN {fmt(h.vdd_in_v, 2)} V {fmt(h.vdd_in_w, 1)} W, "
                 f"tj {fmt(tj, 0)} C, camera {h.camera or 'absent'}")
 

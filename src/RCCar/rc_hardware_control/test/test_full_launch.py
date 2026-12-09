@@ -40,9 +40,9 @@ def bridge_passes(bridge, topic):
     return any(re.fullmatch(p, topic) for p in params_of(bridge)['topic_whitelist'])
 
 
-def test_the_preview_reads_the_emitter_off_infra_stream(nodes):
+def test_the_preview_reads_the_colour_stream(nodes):
     preview = params_of(nodes['camera_preview.py'])
-    assert preview['input_topic'] == load('perception.launch.py').EMITTER_OFF_INFRA1
+    assert preview['input_topic'] == '/camera/color/image_raw'
     assert preview['output_topic'] == PREVIEW_TOPIC
     assert preview['rate_hz'] == 5.0
     assert preview['max_width'] == 424
@@ -51,10 +51,8 @@ def test_the_preview_reads_the_emitter_off_infra_stream(nodes):
 def test_the_bridge_passes_the_preview_and_no_full_rate_image(nodes):
     bridge = nodes['foxglove_bridge']
     assert bridge_passes(bridge, PREVIEW_TOPIC)
-    for full_rate in ('/camera/infra1/image_rect_raw/compressed',
-                      '/camera/depth/image_rect_raw/compressedDepth',
-                      '/depth/image_rect_raw',
-                      '/emitter_off/infra1/image_rect_raw'):
+    for full_rate in ('/camera/color/image_raw', '/camera/color/image_raw/compressed',
+                      '/unilidar/cloud'):
         assert not bridge_passes(bridge, full_rate), full_rate
 
 
@@ -122,12 +120,13 @@ def test_only_the_goal_relay_hears_goal_pose():
     assert relays, 'the relay starts beside Nav2, outside its remap scope'
 
 
-def test_every_session_records_a_bag_with_the_slam_status_and_no_tf(nodes):
-    # #25: whether visual SLAM had lost tracking when odometry froze could not
-    # be told afterwards. /tf stays out: a reliable /tf reader caused #17.
+def test_every_session_records_a_bag_with_the_odometry_and_no_tf(nodes):
+    # #25: what the odometry did when the car froze must be told afterwards.
+    # /tf stays out: a reliable /tf reader caused #17.
     params = params_of(nodes['session_bag.py'])
     topics = list(params['topics'])
-    for wanted in ('/visual_slam/tracking/odometry', '/visual_slam/status',
+    assert not any('visual_slam' in t for t in topics)
+    for wanted in ('/odom', '/perception/status',
                    '/cmd_vel_nav', '/cmd_vel_mux', '/goal_relay/status'):
         assert wanted in topics, wanted
     assert '/tf' not in topics and not any('image' in t for t in topics)
@@ -155,7 +154,7 @@ def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
     bridge = nodes['rosbridge_websocket']
     for topic in ('/tf', '/tf_static', '/plan', '/goal_pose', '/clicked_point',
                   '/cmd_vel_teleop', '/goal_relay/status', '/goal_relay/cancel',
-                  '/perception/status', '/nvblox_node/static_occupancy_grid',
+                  '/perception/status', '/global_costmap/costmap',
                   '/camera_preview/image/compressed'):
         assert rosbridge_passes(bridge, 'topics_glob', topic), topic
     assert rosbridge_passes(bridge, 'services_glob', '/goal_relay/stop')
@@ -163,11 +162,10 @@ def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
     assert not rosbridge_passes(bridge, 'services_glob', '/perception_watchdog/set_parameters')
 
 
-def test_rosbridge_keeps_the_mesh_and_full_rate_images_off_the_link(nodes):
+def test_rosbridge_keeps_the_raw_cloud_and_full_rate_images_off_the_link(nodes):
     for node in ('rosbridge_websocket', 'rosapi_node'):
-        for topic in ('/nvblox_node/mesh', '/nvblox_node/static_esdf_pointcloud',
-                      '/camera/infra1/image_rect_raw/compressed', '/depth/image_rect_raw',
-                      '/emitter_off/infra1/image_rect_raw', '/cmd_vel', '/cmd_vel_mux'):
+        for topic in ('/unilidar/cloud', '/camera/color/image_raw',
+                      '/camera/color/image_raw/compressed', '/cmd_vel', '/cmd_vel_mux'):
             assert not rosbridge_passes(nodes[node], 'topics_glob', topic), (node, topic)
 
 
@@ -192,20 +190,26 @@ def test_a_slow_service_does_not_hold_up_teleop(nodes):
     assert bridge['default_call_service_timeout'] > 0.0
 
 
-def watchdog_params(outdoor):
+def test_the_watchdog_runs_the_l2_bring_up():
     description = load('rccarauto.launch.py').generate_launch_description()
     (dog,) = [n for n in description.entities
               if isinstance(n, Node) and n.node_executable == 'perception_watchdog.py']
-    context = LaunchContext()
-    context.launch_configurations['outdoor'] = outdoor
-    return evaluate_parameters(context, dog._Node__parameters)[-1]
+    p = evaluate_parameters(LaunchContext(), dog._Node__parameters)[-1]
+    assert list(p['command']) == ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py']
 
 
-@pytest.mark.parametrize('outdoor, glitch', [('false', 0.0), ('true', 0.3)])
-def test_outdoor_reaches_the_bring_up_and_the_glitch_tolerance(outdoor, glitch):
-    # #47: the emitter is a perception.launch.py argument; the watchdog
-    # tolerates a single pose glitch only outdoors.
-    p = watchdog_params(outdoor)
-    assert list(p['command']) == ['ros2', 'launch', 'rc_hardware_control', 'perception.launch.py',
-                                  f'outdoor:={outdoor}']
-    assert p['pose.max_glitch_m'] == pytest.approx(glitch)
+def test_the_camera_comes_without_the_l2_or_a_bag_and_map_meets_odom(nodes):
+    from launch.actions import IncludeLaunchDescription
+    description = load('rccarauto.launch.py').generate_launch_description()
+    (camera,) = [e for e in description.entities if isinstance(e, IncludeLaunchDescription)
+                 and 'l2_record.launch.py' in e.launch_description_source.location]
+    arguments = {k if isinstance(k, str) else k[0].text: v if isinstance(v, str) else v[0].text
+                 for k, v in camera.launch_arguments}
+    assert arguments == {'lidar': 'false', 'record': 'false'}
+    assert 'static_transform_publisher' in nodes
+
+
+def test_no_v2_perception_left():
+    text = (LAUNCH_DIR / 'rccarauto.launch.py').read_text()
+    for gone in ('nvblox_node', '/visual_slam/', 'emitter_off', 'outdoor'):
+        assert gone not in text, gone

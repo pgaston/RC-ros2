@@ -68,19 +68,17 @@ def test_arrival_tolerance_is_one_car_length(props, nav2):
     assert checker['xy_goal_tolerance'] == pytest.approx(vg.arrival_tolerance(props))
 
 
-def test_obstacle_band_excludes_the_floor_voxel_row():
-    # Row 0 touches the floor and would register it everywhere.
-    assert vg.obstacle_band_first_row() >= 1
+@pytest.mark.parametrize('name', ['local_costmap', 'global_costmap'])
+def test_the_l2_obstacle_band_starts_at_the_tallest_climbable_step(props, nav2, name):
+    band = nav2[name][name]['ros__parameters']['obstacle_layer']['l2']
+    assert band['min_obstacle_height'] == pytest.approx(vg.max_step_height(props), abs=1e-4)
+    assert band['max_obstacle_height'] == pytest.approx(vg.OBSTACLE_BAND_UPPER_EDGE)
+    assert band['topic'] == '/unilidar/cloud'
 
 
-def test_obstacle_band_catches_anything_the_chassis_cannot_clear(props):
-    # An object taller than the ground clearance hits the chassis, so the lowest
-    # object top that registers must be no higher than the clearance.
-    assert vg.obstacle_detection_threshold() <= props['ground_clearance']
-
-
-def test_obstacle_band_upper_edge_is_above_the_lower(props):
-    assert vg.OBSTACLE_BAND_UPPER_EDGE > vg.OBSTACLE_BAND_LOWER_EDGE
+def test_nav2_reads_the_l2_odometry(nav2):
+    for node in ('bt_navigator', 'controller_server', 'velocity_smoother'):
+        assert nav2[node]['ros__parameters']['odom_topic'] == '/odom'
 
 
 def test_path_follower_speed_is_the_speed_cap(nav2):

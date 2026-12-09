@@ -85,8 +85,6 @@ RUN apt update && apt install -y \
     ros-humble-ros2-controllers \
     ros-humble-xacro \
     ros-humble-joint-state-publisher-gui \
-    ros-humble-isaac-ros-visual-slam \
-    ros-humble-isaac-ros-nvblox \
     ros-humble-isaac-ros-gxf \
     ros-humble-isaac-ros-nitros \
     ros-humble-foxglove-bridge \
@@ -100,6 +98,10 @@ RUN apt update && apt install -y \
 # Unitree L2 lidar driver (src/unilidar_sdk2, scripts/fetch_unilidar.sh) needs PCL.
 # Its own layer so adding it reuses the cached layers above.
 RUN apt update && apt install -y ros-humble-pcl-conversions libpcl-dev
+
+# Point-LIO, the L2's lidar-inertial odometry (src/point_lio_ros2, scripts/fetch_point_lio.sh):
+# its CMake asks for pcl_ros, though no source uses it. Own layer, as above.
+RUN apt update && apt install -y ros-humble-pcl-ros
 
 #     ros-humble-jetson-stats \
 

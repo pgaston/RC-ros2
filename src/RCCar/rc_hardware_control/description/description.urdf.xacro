@@ -8,9 +8,9 @@
        config/steer_bot_hardware.yaml (front/rear_wheel_radius).
        ground_clearance: measured at 1.5 in = 0.038 m (2026-09-12).
        It only affects where the chassis box is drawn, not any frame,
-       but anything taller than it hits the chassis, so the nvblox
-       obstacle band (vehicle_geometry.py) must register every object
-       top at or above it; test_vehicle_geometry.py asserts that.
+       but anything taller than it hits the chassis, so the costmaps'
+       L2 obstacle band must start at or below it (max_step_height in
+       vehicle_geometry.py); test_vehicle_geometry.py asserts that.
        steer_max_angle: mechanical lock derived from the measured turning
        circle (2026-09-12): inside diameter 25 in = 0.635 m, taken as the
        path of the inner rear tyre's inner edge, so the rear-axle midpoint
@@ -57,7 +57,7 @@
   <!-- Frames:
        base_footprint  ground-contact frame, z = 0 on the floor, midway between the axles.
        base_link       chassis frame at axle height, wheel_radius above base_footprint.
-       Nav2, visual SLAM and nvblox all use base_footprint as the robot frame. -->
+       Nav2 and the L2 odometry use base_footprint as the robot frame. -->
   <link name="base_footprint"/>
 
   <joint name="base_footprint_joint" type="fixed">
