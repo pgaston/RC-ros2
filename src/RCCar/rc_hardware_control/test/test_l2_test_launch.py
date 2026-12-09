@@ -67,11 +67,30 @@ def test_an_unbuilt_driver_does_not_stop_the_launch(module, monkeypatch):
     assert isinstance(action, LogInfo)
 
 
+def static_tfs(module, **overrides):
+    """(parent, child) of each static TF the mount publishes."""
+    ctx = context(module, **overrides)
+    pairs = []
+    for tf in module.mount_actions(ctx):
+        args = [perform_substitutions(ctx, normalize_to_list_of_substitutions(a))
+                for a in tf._Node__arguments]
+        pairs.append((args[args.index('--frame-id') + 1], args[args.index('--child-frame-id') + 1]))
+    return pairs
+
+
 def test_the_mount_tf_parents_the_driver_frames(module):
-    (tf,) = [n for n in module.generate_launch_description().entities
-             if isinstance(n, Node) and n.node_executable == 'static_transform_publisher']
-    ctx = context(module)
-    args = [perform_substitutions(ctx, normalize_to_list_of_substitutions(a))
-            for a in tf._Node__arguments]
-    assert args[args.index('--child-frame-id') + 1] == 'unilidar_imu_initial'
-    assert args[args.index('--frame-id') + 1] == 'base_link'
+    assert static_tfs(module) == [('base_link', 'unilidar_imu_initial')]
+
+
+def test_on_the_car_the_urdf_has_the_mount(module):
+    assert static_tfs(module, car_tree='true') == []
+
+
+def test_on_the_car_the_drivers_tf_is_kept_off_the_tree(module, monkeypatch):
+    monkeypatch.setattr(module, 'get_package_prefix', lambda package: '/somewhere')
+    (node,) = module.lidar_actions(context(module, car_tree='true'))
+    assert ('/tf', '/unilidar/tf') in [
+        tuple(perform_substitutions(LaunchContext(), list(part)) for part in r)
+        for r in node._Node__remappings]
+    (bench,) = module.lidar_actions(context(module))
+    assert not bench._Node__remappings

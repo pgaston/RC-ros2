@@ -3,10 +3,11 @@ bt_navigator:
     use_sim_time: False
     global_frame: odom
     robot_base_frame: base_footprint
-    # Pose and velocity from the same source: visual SLAM's odometry, frame
-    # ids odom -> base_footprint. The Steering controller's own open-loop
-    # odometry stays on its private topic and its TF stays disabled.
-    odom_topic: /visual_slam/tracking/odometry
+    # Pose and velocity from the same source: the L2's lidar-inertial odometry
+    # (lio_odometry.py from Point-LIO, #56), frame ids odom -> base_footprint.
+    # Its twist is still zero (lio_odometry.py). The Steering controller's own
+    # open-loop odometry stays on its private topic and its TF stays disabled.
+    odom_topic: /odom
     bt_loop_duration: 10
     # Milliseconds a tree node waits for an action server to accept a goal.
     # Nav2's default of 20 was too short on the loaded Orin Nano: the
@@ -88,7 +89,7 @@ controller_server:
     # No transform_tolerance here: Humble's controller_server does not declare
     # one. The Path follower has its own, FollowPath.transform_tolerance, below.
     enable_stamped_cmd_vel: false
-    odom_topic: /visual_slam/tracking/odometry   # same source as bt_navigator
+    odom_topic: /odom   # same source as bt_navigator
     controller_frequency: 20.0
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.5
@@ -176,16 +177,32 @@ local_costmap:
       # base_footprint. test_vehicle_geometry.py asserts it.
       footprint: "[ [0.24, 0.155], [0.24, -0.155], [-0.24, -0.155], [-0.24, 0.155] ]"
       # Unknown is free here: the Path follower's collision check should not
-      # stop the car for cells behind it that the camera has not seen.
+      # stop the car for cells near it that the L2 has not seen.
       track_unknown_space: false
-      # Obstacle source: nvblox's 2D occupancy grid, sliced from the band set in
-      # perception.launch.py, plus inflation. No scan or voxel layer: the car
-      # has no lidar, and a layer waiting on one only logs warnings.
-      plugins: ["static_layer", "inflation_layer"]
-      static_layer:
-        plugin: "nav2_costmap_2d::StaticLayer"
-        map_subscribe_transient_local: False   # nvblox publishes volatile
-        map_topic: "/nvblox_node/static_occupancy_grid"
+      # Obstacle source, interim until Traversability (#58, #62): the L2 cloud,
+      # marking any point between the two heights (metres above odom's z = 0,
+      # the floor under the car where the odometry started) and clearing along
+      # each ray. min_obstacle_height is the tallest step the car climbs, from
+      # Vehicle geometry; test_vehicle_geometry.py asserts it.
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: l2
+        l2:
+          topic: /unilidar/cloud
+          data_type: PointCloud2
+          marking: True
+          clearing: True
+          min_obstacle_height: 0.0254
+          max_obstacle_height: 0.5
+          obstacle_min_range: 0.0
+          obstacle_max_range: 5.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 6.0
+          expected_update_rate: 0.5   # seconds between clouds before it warns; the L2 sends 12 Hz
+          observation_persistence: 0.0
+          inf_is_valid: False
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
@@ -209,14 +226,30 @@ global_costmap:
       # Unknown cells stay unknown (not free) so the planner can cross them at
       # a cost (allow_unknown) instead of treating unseen ground as clear.
       track_unknown_space: true
-      # Obstacle source: nvblox's 2D occupancy grid, sliced from the band set in
-      # perception.launch.py, plus inflation. No scan or voxel layer: the car
-      # has no lidar, and a layer waiting on one only logs warnings.
-      plugins: ["static_layer", "inflation_layer"]
-      static_layer:
-        plugin: "nav2_costmap_2d::StaticLayer"
-        map_subscribe_transient_local: False   # nvblox publishes volatile
-        map_topic: "/nvblox_node/static_occupancy_grid"
+      # Obstacle source, interim until Traversability (#58, #62): the L2 cloud,
+      # marking any point between the two heights (metres above odom's z = 0,
+      # the floor under the car where the odometry started) and clearing along
+      # each ray. min_obstacle_height is the tallest step the car climbs, from
+      # Vehicle geometry; test_vehicle_geometry.py asserts it.
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: l2
+        l2:
+          topic: /unilidar/cloud
+          data_type: PointCloud2
+          marking: True
+          clearing: True
+          min_obstacle_height: 0.0254
+          max_obstacle_height: 0.5
+          obstacle_min_range: 0.0
+          obstacle_max_range: 5.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 6.0
+          expected_update_rate: 0.5   # seconds between clouds before it warns; the L2 sends 12 Hz
+          observation_persistence: 0.0
+          inf_is_valid: False
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
@@ -318,7 +351,7 @@ velocity_smoother:
     # car driving at its slowest speed for the length of the ramp.
     max_accel: [13.0, 0.0, 16.7]
     max_decel: [-13.0, 0.0, -16.7]
-    odom_topic: /visual_slam/tracking/odometry   # only read in CLOSED_LOOP feedback
+    odom_topic: /odom   # only read in CLOSED_LOOP feedback
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
     # Zero the output this long after the controller server's last command,

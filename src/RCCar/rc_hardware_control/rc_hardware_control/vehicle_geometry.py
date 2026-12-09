@@ -4,7 +4,7 @@ The xacro file is the single source. This reads its top-level
 <xacro:property name=... value=...> elements and evaluates the ${...}
 expressions among them, so tests can assert every derived value (Steering
 controller wheelbase and radii, costmap footprint, turning radius floor,
-Arrival tolerance, obstacle band lower edge, the L2 mount, Traversability
+Arrival tolerance, the costmaps' obstacle band, the L2 mount, Traversability
 limits) against the one place the numbers are typed. No xacro dependency: properties here are plain numbers
 and arithmetic over other properties.
 """
@@ -28,16 +28,8 @@ def _package_root() -> pathlib.Path:
 
 DEFAULT_XACRO = _package_root() / 'description' / 'description.urdf.xacro'
 
-# nvblox obstacle band, in nvblox's global frame (odom; z is zero where visual
-# SLAM started, which is the floor on level ground). nvblox floors each edge to
-# a voxel row, takes rows inclusively, and marks a voxel as an obstacle when its
-# TSDF distance is within one voxel of a surface. The row touching the floor
-# therefore always registers the floor, so the lower edge must fall in row one
-# or higher; the row's centre minus one voxel is the lowest object top that
-# registers. The upper edge is the spec's 50 cm: above that the camera looks
-# over it and the car drives under it.
-NVBLOX_VOXEL_SIZE = 0.05
-OBSTACLE_BAND_LOWER_EDGE = 0.06
+# The costmaps' L2 obstacle band's upper edge (my_custom_nav2_params.yaml):
+# above it the car drives under. The lower edge is max_step_height().
 OBSTACLE_BAND_UPPER_EDGE = 0.50
 
 # Traversability (v3, #57): a step the car can climb is at most this fraction of
@@ -124,16 +116,3 @@ def minimum_turning_radius_floor(props: Dict[str, float]) -> float:
 def arrival_tolerance(props: Dict[str, float]) -> float:
     """Arrival is being within about one car length of the Goal."""
     return props['chassis_length']
-
-
-def obstacle_band_first_row(lower_edge: float = OBSTACLE_BAND_LOWER_EDGE,
-                            voxel: float = NVBLOX_VOXEL_SIZE) -> int:
-    """Index of the lowest voxel row nvblox includes; row 0 touches the floor."""
-    return math.floor(lower_edge / voxel)
-
-
-def obstacle_detection_threshold(lower_edge: float = OBSTACLE_BAND_LOWER_EDGE,
-                                 voxel: float = NVBLOX_VOXEL_SIZE) -> float:
-    """Lowest object top, in metres above the floor, that registers as an obstacle."""
-    row_centre = (obstacle_band_first_row(lower_edge, voxel) + 0.5) * voxel
-    return row_centre - voxel
