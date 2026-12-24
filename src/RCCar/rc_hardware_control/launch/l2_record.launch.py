@@ -8,6 +8,7 @@ colour only, and session_bag.py writing MCAP.
     ros2 launch rc_hardware_control l2_record.launch.py camera:=false     # L2 only
     ros2 launch rc_hardware_control l2_record.launch.py raw_color:=true   # lossless colour
     ros2 launch rc_hardware_control l2_record.launch.py foxglove:=false
+    ros2 launch rc_hardware_control l2_record.launch.py record_delay:=12  # L2 spin-up first
 
 Every l2_test.launch.py argument passes through (transport, mount_pitch, ...).
 Bags go to ~/.ros/bags/l2/session_<date>-<time>, which is runs/bags/l2 in the
@@ -17,7 +18,8 @@ Colour is recorded as JPEG (image_transport's compressed topic) by default:
 640x480 at 15 fps raw is ~0.8 GB a minute, ~20x the compressed size.
 """
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            TimerAction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -68,7 +70,7 @@ def camera_parameters(color_profile):
 def recorder_actions(context):
     topics = bag_topics(LaunchConfiguration('camera').perform(context),
                         LaunchConfiguration('raw_color').perform(context))
-    return [Node(
+    recorder = Node(
         package='rc_hardware_control',
         executable='session_bag.py',
         name='session_bag',
@@ -80,7 +82,11 @@ def recorder_actions(context):
                 FindPackageShare('rc_hardware_control'), 'config', 'session_bag_mcap.yaml'
             ]),
         }],
-    )]
+    )
+    # The L2 needs ~10 s after power-on before its cloud is steady (README, 2026-12-07);
+    # record_delay starts the bag after the sensors instead of with them.
+    delay = float(LaunchConfiguration('record_delay').perform(context))
+    return [TimerAction(period=delay, actions=[recorder])] if delay > 0 else [recorder]
 
 
 def generate_launch_description():
@@ -92,6 +98,8 @@ def generate_launch_description():
         DeclareLaunchArgument('raw_color', default_value='false',
                               description='true records raw colour (~0.8 GB/min) instead of JPEG'),
         DeclareLaunchArgument('output_dir', default_value='~/.ros/bags/l2'),
+        DeclareLaunchArgument('record_delay', default_value='0',
+                              description='seconds to wait after the sensors start before recording'),
     ]
 
     # Launch configurations pass down to an include, so l2_test.launch.py's
