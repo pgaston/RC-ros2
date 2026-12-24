@@ -71,6 +71,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_l2_test_launch test/test_l2_test_launch.py)
   # The L2 recording launch (#54): recorded topics, colour-only camera.
   ament_add_pytest_test(test_l2_record_launch test/test_l2_record_launch.py)
+  # The walkthrough preset: what it hands the recorder for a drive and a calibration bag.
+  ament_add_pytest_test(test_l2_walkthrough_launch test/test_l2_walkthrough_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
 endif()
 

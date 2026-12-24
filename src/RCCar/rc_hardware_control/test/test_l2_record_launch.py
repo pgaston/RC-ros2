@@ -83,3 +83,17 @@ def test_the_camera_node_is_conditional_and_the_l2_launch_included(module):
     assert camera.condition.evaluate(context(module))
     (include,) = [e for e in entities if isinstance(e, IncludeLaunchDescription)]
     assert 'l2_test.launch.py' in include.launch_description_source.location
+
+
+def test_record_delay_starts_the_bag_after_the_sensors(module):
+    from launch.actions import TimerAction
+    (timer,) = module.recorder_actions(context(module, record_delay='12'))
+    assert isinstance(timer, TimerAction)
+    assert float(timer.period) == 12.0
+    (node,) = timer.actions
+    assert node.node_executable == 'session_bag.py'
+
+
+def test_no_delay_by_default(module):
+    (node,) = module.recorder_actions(context(module))
+    assert isinstance(node, Node)

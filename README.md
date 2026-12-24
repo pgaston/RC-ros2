@@ -203,6 +203,18 @@ ros2 launch rc_hardware_control l2_record.launch.py
 ros2 bag info ~/.ros/bags/l2/<session>   # expect ~12 Hz cloud, ~250 Hz IMU, ~15 Hz colour
 #   Right after the L2 powers on, give it ~10 s to spin up: a bag started at once had the
 #   cloud missing for 9 s, then a 22 s gap (2026-12-07). Started warm, it had none.
+#   record_delay:=12 waits that long after the sensors start before the bag does.
+
+# Walkthrough drives (milestone 2, Colorized cloud), driven on the stock radio: the recorder
+#   with the v3 mount (L2 upside down, ~15 deg down), 1280x720 colour and record_delay 12.
+ros2 launch rc_hardware_control l2_walkthrough.launch.py mount_x:=<m> mount_z:=<m>
+#   Wait for "recording" on /session_bag/status, keep the car still ~10 s (odometry settles
+#   the IMU), drive slowly (< ~0.5 m/s, gentle turns), end where you started. Ctrl-C ends it.
+#   Check the mount in Foxglove (fixed frame base_link): the ground should sit flat and below.
+#   Bags land in ~/.ros/bags/l2/walkthrough.
+# Camera -> L2 extrinsic: park still facing a feature-rich scene, ~30 s, raw colour at the
+#   same profile as the drives (into ~/.ros/bags/l2/calibration). Redo it if the camera moves.
+ros2 launch rc_hardware_control l2_walkthrough.launch.py calibration:=true
 
 
 ############## PCA9685 - motor test ##################
