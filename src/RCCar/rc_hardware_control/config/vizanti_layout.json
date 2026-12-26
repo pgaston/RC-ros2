@@ -81,7 +81,7 @@
     "frame": "base_footprint",
     "sprite": "rccar",
     "opacity": "1.0",
-    "length": "0.44",
+    "length": "0.58",
     "offset_x": "0",
     "offset_y": "0",
     "offset_yaw": "0"

@@ -3,53 +3,63 @@
 
   <!-- ============================================================
        Physical dimensions. Every frame below is derived from these.
-       wheel_radius: wheel diameter measured at 4 in = 0.1016 m
-       (2026-09-12). The same value must be written in
+       Version 3: Traxxas TRX-4 Sport (82224-4), 2020 mast and bar.
+         SPEC   Traxxas's published figure.
+         PHOTO  fitted to three photos of the car on blocks (2026-12-26),
+                scaled by the wheelbase: about 1 cm and 3 deg. Heights also
+                assume the springs settle 15 mm with the wheels on the floor.
+                Replace with a tape measure when there is one.
+       Forward is ahead of the midpoint between the axles; heights are above
+       the floor with the car on its wheels.
+       wheel_radius: the same value must be written in
        config/steer_bot_hardware.yaml (front/rear_wheel_radius).
-       ground_clearance: measured at 1.5 in = 0.038 m (2026-09-12).
-       It only affects where the chassis box is drawn, not any frame,
-       but anything taller than it hits the chassis, so the costmaps'
+       ground_clearance: anything taller hits the chassis, so the costmaps'
        L2 obstacle band must start at or below it (max_step_height in
        vehicle_geometry.py); test_vehicle_geometry.py asserts that.
-       steer_max_angle: mechanical lock derived from the measured turning
-       circle (2026-09-12): inside diameter 25 in = 0.635 m, taken as the
-       path of the inner rear tyre's inner edge, so the rear-axle midpoint
-       turns at 0.3175 + track_width/2 + wheel_width/2 = 0.4475 m and
-       lock = atan(wheelbase / 0.4475) = 0.575 rad (33 deg). The hardware
-       interface maps 0 to neutral_pulse_us and ±max_angle to the pulse
-       endpoints, so this value is what makes a commanded angle in radians
-       equal the real wheel angle; it assumes a linear linkage either side
-       of centre. If the circle was
-       measured at the tyre centre instead, lock is 0.596 rad; the
-       difference is within measurement error. See the turning-radius note
-       in config/my_custom_nav2_params.yaml.
+       steer_max_angle: NOT MEASURED on this car. It is the v2 car's lock
+       (2026-09-12, from its turning circle). Measure the TRX-4's circle before
+       anything steers it: rear-axle radius R, lock = atan(wheelbase / R).
        ============================================================ -->
-  <xacro:property name="wheel_radius"      value="0.0508"/>
-  <xacro:property name="wheel_width"       value="0.04"/>
-  <xacro:property name="wheelbase"         value="0.29"/>
-  <xacro:property name="track_width"       value="0.22"/>
-  <xacro:property name="chassis_length"    value="0.44"/>
-  <xacro:property name="chassis_width"     value="0.27"/>
-  <xacro:property name="chassis_height"    value="0.15"/>
-  <xacro:property name="ground_clearance"  value="0.038"/>
-  <xacro:property name="camera_height"     value="0.127"/>  <!-- lens centre above ground -->
-  <xacro:property name="camera_forward"    value="0.20"/>   <!-- lens ahead of the axle midpoint -->
-  <xacro:property name="steer_max_angle"   value="0.575"/>  <!-- measured mechanical lock, rad; see header -->
+  <xacro:property name="wheel_radius"      value="0.059"/>   <!-- SPEC 118 mm tyre -->
+  <xacro:property name="wheel_width"       value="0.048"/>   <!-- SPEC -->
+  <xacro:property name="wheelbase"         value="0.312"/>   <!-- SPEC, as shipped; agrees with the tyre size in the side photo -->
+  <xacro:property name="track_width"       value="0.201"/>   <!-- SPEC 249 mm over the tyres, less one tyre -->
+  <xacro:property name="chassis_length"    value="0.58"/>    <!-- PHOTO front bumper 0.29 ahead; taken as symmetric, which covers the rear plate -->
+  <xacro:property name="chassis_width"     value="0.249"/>   <!-- SPEC over the tyres -->
+  <xacro:property name="chassis_height"    value="0.085"/>   <!-- PHOTO to the top of the 2020 rails -->
+  <xacro:property name="ground_clearance"  value="0.080"/>   <!-- SPEC -->
+  <xacro:property name="overall_height"    value="0.60"/>    <!-- PHOTO mast top -->
+  <xacro:property name="mast_forward"      value="0.077"/>   <!-- PHOTO -->
+  <xacro:property name="bar_height"        value="0.443"/>   <!-- PHOTO centre of the horizontal 2020 -->
+  <xacro:property name="bar_tip_forward"   value="0.274"/>   <!-- PHOTO -->
+  <xacro:property name="camera_height"     value="0.52"/>    <!-- PHOTO lens centre -->
+  <xacro:property name="camera_forward"    value="0.21"/>   <!-- PHOTO lens -->
+  <xacro:property name="camera_pitch"      value="0.12"/>    <!-- PHOTO rad, positive looks down; the ball head moves -->
+  <xacro:property name="steer_max_angle"   value="0.575"/>  <!-- v2 car's; see header -->
 
-  <!-- Unitree L2 lidar (v3, #57). PLACEHOLDERS until the mount arrives: level, on
-       top of the chassis over the axle midpoint. Measure and edit these three;
-       every L2 frame and derived value follows (test_vehicle_geometry.py).
-       l2_forward: L2 body centre ahead of the axle midpoint (base_link origin).
-       l2_height:  L2 body centre (its IMU frame, unilidar_imu) above the ground.
-       l2_pitch:   rad, positive tilts the L2 down (as l2_test.launch.py's mount_pitch). -->
-  <xacro:property name="l2_forward"        value="0.0"/>
-  <xacro:property name="l2_height"         value="0.25"/>
-  <xacro:property name="l2_pitch"          value="0.0"/>
+  <!-- Unitree L2 lidar (v3, #57), hung upside down under the bar, cable toward
+       the mast, so its +x is forward and its dome points down.
+       Measure and edit the first three; every L2 frame and derived value
+       follows (test_vehicle_geometry.py).
+       l2_face_forward, l2_face_height: centre of the flat face it is bolted by.
+       l2_pitch: rad, tilt of that face from level, positive with the front edge
+       lower. Not deliberate as photographed: upside down, the L2 sees nothing
+       above that face's plane, so front-down hides everything ahead beyond
+       l2_face_height / tan(l2_pitch), about 2.3 m. 0 when it is levelled. -->
+  <xacro:property name="l2_face_forward"   value="0.178"/>  <!-- PHOTO -->
+  <xacro:property name="l2_face_height"    value="0.41"/>   <!-- PHOTO -->
+  <xacro:property name="l2_pitch"          value="0.18"/>   <!-- PHOTO 10 deg -->
+  <xacro:property name="l2_roll"           value="${pi}"/>
   <!-- unilidar_imu -> unilidar_lidar, fixed by the L2's build: the values the
        driver broadcasts itself (unilidar_sdk2, unitree_lidar_ros2.h). -->
   <xacro:property name="l2_lidar_x"        value="0.007698"/>
   <xacro:property name="l2_lidar_y"        value="0.014655"/>
   <xacro:property name="l2_lidar_z"        value="-0.00667"/>
+  <!-- The IMU frame (unilidar_imu, the L2 body frame) from the face, which is the
+       cloud's origin: the offset above, turned upside down and pitched. -->
+  <xacro:property name="l2_forward"        value="${l2_face_forward - l2_lidar_x*cos(l2_pitch) + l2_lidar_z*sin(l2_pitch)}"/>
+  <xacro:property name="l2_left"           value="${l2_lidar_y}"/>
+  <xacro:property name="l2_height"         value="${l2_face_height + l2_lidar_x*sin(l2_pitch) + l2_lidar_z*cos(l2_pitch)}"/>
   <!-- Steepest slope the car climbs, rad. PLACEHOLDER (15 deg) until measured on
        a ramp; a Traversability limit (vehicle_geometry.max_slope). -->
   <xacro:property name="max_slope"         value="0.26"/>
@@ -66,7 +76,7 @@
     <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
   </joint>
 
-  <!-- Chassis: AMORIL 1/10 RC Car. Box centre sits ground_clearance + chassis_height/2
+  <!-- Chassis, bumper to bumper and over the tyres. Box centre sits ground_clearance + chassis_height/2
        above the floor, expressed relative to base_link at axle height. -->
   <xacro:property name="chassis_centre_z" value="${ground_clearance + chassis_height/2 - wheel_radius}"/>
   <link name="base_link">
@@ -84,6 +94,17 @@
         <color rgba="0.5 0.5 0.5 1"/>
       </material>
     </visual>
+    <!-- mast and horizontal bar, 2020 -->
+    <visual>
+      <origin xyz="${mast_forward} 0 ${(overall_height + ground_clearance + chassis_height)/2 - wheel_radius}"/>
+      <geometry><box size="0.02 0.02 ${overall_height - ground_clearance - chassis_height}"/></geometry>
+      <material name="gray"/>
+    </visual>
+    <visual>
+      <origin xyz="${(mast_forward + 0.01 + bar_tip_forward)/2} 0 ${bar_height - wheel_radius}"/>
+      <geometry><box size="${bar_tip_forward - mast_forward - 0.01} 0.02 0.02"/></geometry>
+      <material name="gray"/>
+    </visual>
     <collision>
       <origin xyz="0 0 ${chassis_centre_z}"/>
       <geometry>
@@ -94,12 +115,14 @@
   <!-- Wheel links -->
   <link name="front_left_wheel">
     <visual>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
       <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
@@ -107,12 +130,14 @@
   </link>
   <link name="front_right_wheel">
     <visual>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
       <material name="black"/>
     </visual>
     <collision>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
@@ -120,12 +145,14 @@
   </link>
   <link name="rear_left_wheel">
     <visual>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
       <material name="black"/>
     </visual>
     <collision>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
@@ -133,12 +160,14 @@
   </link>
   <link name="rear_right_wheel">
     <visual>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
       <material name="black"/>
     </visual>
     <collision>
+      <origin rpy="${pi/2} 0 0"/>   <!-- cylinder axis onto the axle -->
       <geometry>
         <cylinder length="${wheel_width}" radius="${wheel_radius}"/>
       </geometry>
@@ -176,7 +205,8 @@
 
   <link name="camera_link">
     <visual>
-      <geometry><box size="0.025 0.09 0.025"/></geometry> 
+      <origin xyz="-0.0125 0 0"/>   <!-- the lens is at the front face -->
+      <geometry><box size="0.025 0.09 0.025"/></geometry>
       <material name="blue"><color rgba="0.2 0.2 0.8 1"/></material>
     </visual>
   </link>
@@ -199,25 +229,26 @@
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
-    <origin xyz="${camera_forward} 0 ${camera_height - wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${camera_forward} 0 ${camera_height - wheel_radius}" rpy="0 ${camera_pitch} 0"/>
   </joint>
 
 
   <!-- Unitree L2. unilidar_imu is the L2 body and IMU frame, unilidar_lidar the
        frame of its cloud; both names are the driver's. -->
-  <link name="unilidar_imu">
-    <visual>
-      <geometry><box size="0.075 0.075 0.065"/></geometry>
-      <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
-    </visual>
-  </link>
+  <link name="unilidar_imu"/>
   <joint name="unilidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="unilidar_imu"/>
-    <origin xyz="${l2_forward} 0 ${l2_height - wheel_radius}" rpy="0 ${l2_pitch} 0"/>
+    <origin xyz="${l2_forward} ${l2_left} ${l2_height - wheel_radius}" rpy="${l2_roll} ${l2_pitch} 0"/>
   </joint>
 
-  <link name="unilidar_lidar"/>
+  <link name="unilidar_lidar">
+    <visual>
+      <origin xyz="0 0 0.0325"/>
+      <geometry><cylinder length="0.065" radius="0.0375"/></geometry>
+      <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
+    </visual>
+  </link>
   <joint name="unilidar_lidar_joint" type="fixed">
     <parent link="unilidar_imu"/>
     <child link="unilidar_lidar"/>
@@ -307,6 +338,9 @@
       <param name="min_pulse_us">1000</param>
       <param name="neutral_pulse_us">1500</param>
       <param name="max_pulse_us">2000</param>
+      <!-- The v2 car's ESC, kept only until the VESC (#63): none of it holds for the
+           TRX-4. The rad/s values were rescaled from its 0.0508 m wheel to this
+           wheel_radius, so each m/s still gives the pulse it was measured at. -->
       <!-- Speed calibration (#27): one straight line per direction, throttle =
            offset + speed / gain, fitted to visual SLAM speeds on the floor.
            test_speed_calibration.py checks it against the points below.
@@ -317,17 +351,17 @@
                forward one, NOT measured.
            An offset is where the line crosses zero, not where the wheels first
            turn; min_wheel_speed_rad_s covers the band in between. -->
-      <param name="max_wheel_speed_rad_s">39.6</param>    <!-- 2.01 m/s, reaches max_output -->
+      <param name="max_wheel_speed_rad_s">34.1</param>    <!-- 2.01 m/s, reaches max_output -->
       <param name="forward_offset">0.2457</param>
       <param name="max_output">0.40</param>               <!-- absolute cap while path following is tuned -->
-      <param name="max_reverse_wheel_speed_rad_s">26.5</param>  <!-- 1.35 m/s, reaches reverse_max_output -->
+      <param name="max_reverse_wheel_speed_rad_s">22.8</param>  <!-- 1.35 m/s, reaches reverse_max_output -->
       <param name="reverse_offset">-0.0467</param>
       <param name="reverse_max_output">0.15</param>
       <!-- 0.46 m/s: tick 336, the slowest that moved the car from rest, 8 of 8
            starts (2026-11-30). Slower commands drive at this speed. The
            0.46 m/s is from the line; the runs were too short to settle. -->
-      <param name="min_wheel_speed_rad_s">9.05</param>
-      <param name="input_deadband_rad_s">1.9</param>      <!-- 0.097 m/s; below this the ESC is held neutral -->
+      <param name="min_wheel_speed_rad_s">7.79</param>
+      <param name="input_deadband_rad_s">1.64</param>      <!-- 0.097 m/s; below this the ESC is held neutral -->
       <param name="watchdog_timeout_s">0.0</param>        <!-- disabled; the velocity mux (#3) owns stop-on-silence -->
       <!-- ESC arming on activation, then direction-change dwells. -->
       <param name="arming_neutral_s">2.5</param>
@@ -360,7 +394,7 @@
            car jerks backward at the end of a stop, shorten brake_max_s. -->
       <param name="brake_output">-0.30</param>
       <param name="brake_max_s">0.30</param>   <!-- 0.09 s from 0.6 m/s, as before #27 -->
-      <param name="brake_min_speed_rad_s">5.0</param>
+      <param name="brake_min_speed_rad_s">4.3</param>
       <param name="brake_release_s">0.10</param>
     </joint>
   </ros2_control>

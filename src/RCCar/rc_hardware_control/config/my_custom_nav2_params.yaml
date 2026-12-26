@@ -115,7 +115,7 @@ controller_server:
       plugin: "nav2_controller::SimpleGoalChecker"
       # Arrival: within one car length (chassis_length in the xacro), heading
       # ignored. test_vehicle_geometry.py asserts the number.
-      xy_goal_tolerance: 0.44
+      xy_goal_tolerance: 0.58
       yaw_goal_tolerance: 6.3
       latch_xy_goal_tolerance: True
     FollowPath:
@@ -173,9 +173,9 @@ local_costmap:
       width: 3
       height: 3
       resolution: 0.05
-      # Chassis box (0.44 x 0.27 in the xacro) plus 2 cm all round, centred on
+      # Chassis box (0.58 x 0.249 in the xacro) plus 2 cm all round, centred on
       # base_footprint. test_vehicle_geometry.py asserts it.
-      footprint: "[ [0.24, 0.155], [0.24, -0.155], [-0.24, -0.155], [-0.24, 0.155] ]"
+      footprint: "[ [0.31, 0.1445], [0.31, -0.1445], [-0.31, -0.1445], [-0.31, 0.1445] ]"
       # Unknown is free here: the Path follower's collision check should not
       # stop the car for cells near it that the L2 has not seen.
       track_unknown_space: false
@@ -194,8 +194,8 @@ local_costmap:
           data_type: PointCloud2
           marking: True
           clearing: True
-          min_obstacle_height: 0.0254
-          max_obstacle_height: 0.5
+          min_obstacle_height: 0.0295
+          max_obstacle_height: 0.65   # above the mast
           obstacle_min_range: 0.0
           obstacle_max_range: 5.0
           raytrace_min_range: 0.0
@@ -221,7 +221,7 @@ global_costmap:
       rolling_window: true
       width: 10
       height: 10
-      footprint: "[ [0.24, 0.155], [0.24, -0.155], [-0.24, -0.155], [-0.24, 0.155] ]"
+      footprint: "[ [0.31, 0.1445], [0.31, -0.1445], [-0.31, -0.1445], [-0.31, 0.1445] ]"
       resolution: 0.05
       # Unknown cells stay unknown (not free) so the planner can cross them at
       # a cost (allow_unknown) instead of treating unseen ground as clear.
@@ -241,8 +241,8 @@ global_costmap:
           data_type: PointCloud2
           marking: True
           clearing: True
-          min_obstacle_height: 0.0254
-          max_obstacle_height: 0.5
+          min_obstacle_height: 0.0295
+          max_obstacle_height: 0.65   # above the mast
           obstacle_min_range: 0.0
           obstacle_max_range: 5.0
           raytrace_min_range: 0.0
@@ -264,15 +264,13 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "nav2_smac_planner/SmacPlannerHybrid"
-      # Derivation: R_min = wheelbase / tan(steering lock), wheelbase 0.29 m and
-      # lock 0.575 rad from description/description.urdf.xacro. The lock comes
-      # from a measured turning circle (2026-09-12): inside diameter 25 in at
-      # the inner rear tyre, so the rear-axle midpoint turns at 0.45 m. This
-      # parameter is the radius of base_footprint, which sits midway between
-      # the axles, so the physical floor is sqrt(0.45^2 + 0.145^2) = 0.47 m.
-      # The outer front corner sweeps about 0.65 m (51 in diameter) at full
-      # lock, which matters for the footprint and inflation, not for this value.
-      # 0.80 keeps a margin above the 0.47 m floor and the Path follower tracks
+      # Derivation: R_min = wheelbase / tan(steering lock), wheelbase 0.312 m and
+      # lock 0.575 rad from description/description.urdf.xacro. The lock is the
+      # v2 car's, not measured on the TRX-4: check it before driving on this.
+      # With it the rear-axle midpoint turns at 0.48 m. This parameter is the
+      # radius of base_footprint, which sits midway between the axles, so the
+      # physical floor is sqrt(0.48^2 + 0.156^2) = 0.51 m.
+      # 0.80 keeps a margin above the 0.51 m floor and the Path follower tracks
       # gentle arcs far better. Lowering it is a tuning decision for the Path
       # follower ticket.
       minimum_turning_radius: 0.80

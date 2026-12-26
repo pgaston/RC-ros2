@@ -58,9 +58,15 @@ def test_planner_turning_radius_respects_the_physical_floor(props, nav2):
     assert planner['minimum_turning_radius'] >= vg.minimum_turning_radius_floor(props)
 
 
-def test_physical_turning_radius_floor_matches_the_measured_circle(props):
-    # 25 in inside diameter at the inner rear tyre, rear-axle midpoint at 0.45 m
-    assert vg.minimum_turning_radius_floor(props) == pytest.approx(0.47, abs=0.01)
+def test_physical_turning_radius_floor_of_the_carried_over_lock(props):
+    # TRX-4 wheelbase with the v2 car's steering lock. Replace with the
+    # TRX-4's own turning circle once it is measured.
+    assert vg.minimum_turning_radius_floor(props) == pytest.approx(0.51, abs=0.01)
+
+
+def test_the_obstacle_band_reaches_above_the_mast(props):
+    # Anything lower than the mast top and above the band would be driven into.
+    assert vg.OBSTACLE_BAND_UPPER_EDGE > props['overall_height']
 
 
 def test_arrival_tolerance_is_one_car_length(props, nav2):
@@ -108,6 +114,29 @@ def test_the_l2_joint_is_the_measured_mount(props):
     assert parent == 'base_link'
     assert xyz == pytest.approx(expected_xyz)
     assert rpy == pytest.approx(expected_rpy)
+
+
+def _rotation(roll, pitch, yaw):
+    cr, sr, cp, sp, cy, sy = (f(a) for a in (roll, pitch, yaw) for f in (math.cos, math.sin))
+    return ((cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
+            (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
+            (-sp, cp * sr, cp * cr))
+
+
+def test_the_l2_hangs_dome_down_with_its_x_forward(props):
+    _, rpy, _ = vg.joint_origin('unilidar_joint', props)
+    rot = _rotation(*rpy)
+    assert rot[2][2] < -0.8            # +z, out through the dome, points down
+    assert rot[0][0] > 0.8             # +x, away from the cable, points forward
+    assert rot[2][0] == pytest.approx(-math.sin(props['l2_pitch']))   # front edge lower
+
+
+def test_the_cloud_origin_is_the_measured_mounting_face(props):
+    xyz, rpy, _ = vg.joint_origin('unilidar_joint', props)
+    offset, _, _ = vg.joint_origin('unilidar_lidar_joint', props)
+    face = [xyz[i] + sum(r * o for r, o in zip(row, offset)) for i, row in enumerate(_rotation(*rpy))]
+    assert face == pytest.approx(
+        [props['l2_face_forward'], 0.0, props['l2_face_height'] - props['wheel_radius']])
 
 
 def test_the_l2_sits_above_the_chassis(props):

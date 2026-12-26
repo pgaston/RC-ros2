@@ -29,8 +29,9 @@ def _package_root() -> pathlib.Path:
 DEFAULT_XACRO = _package_root() / 'description' / 'description.urdf.xacro'
 
 # The costmaps' L2 obstacle band's upper edge (my_custom_nav2_params.yaml):
-# above it the car drives under. The lower edge is max_step_height().
-OBSTACLE_BAND_UPPER_EDGE = 0.50
+# above it the car drives under, so it clears the mast (overall_height in the
+# xacro). The lower edge is max_step_height().
+OBSTACLE_BAND_UPPER_EDGE = 0.65
 
 # Traversability (v3, #57): a step the car can climb is at most this fraction of
 # the wheel radius. PLACEHOLDER until measured against a step; a wheel can in
@@ -78,8 +79,8 @@ def joint_origin(name: str, props: Dict[str, float],
 def l2_mount(props: Dict[str, float]) -> Tuple[Tuple[float, float, float], Tuple[float, float, float]]:
     """(xyz, rpy) of the L2 body frame (unilidar_imu) in base_link, which sits
     at axle height: the measured height above the ground less the wheel radius."""
-    return ((props['l2_forward'], 0.0, props['l2_height'] - props['wheel_radius']),
-            (0.0, props['l2_pitch'], 0.0))
+    return ((props['l2_forward'], props['l2_left'], props['l2_height'] - props['wheel_radius']),
+            (props['l2_roll'], props['l2_pitch'], 0.0))
 
 
 def max_step_height(props: Dict[str, float]) -> float:
