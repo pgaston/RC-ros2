@@ -7,6 +7,10 @@ run on the current car without touching the full launch.
     ros2 launch rc_hardware_control l2_test.launch.py transport:=serial
     ros2 launch rc_hardware_control l2_test.launch.py mount_pitch:=0.5   # tilted down
 
+The mount defaults are the L2's pose on the car from Vehicle geometry (the
+l2_* properties in description.urdf.xacro). Override them for a handheld or
+bench recording, e.g. mount_roll:=0 mount_pitch:=0 mount_x:=0 mount_z:=0.
+
 In Foxglove (ws://<car>:8765) set the fixed frame to unilidar_imu_initial and
 add /unilidar/cloud. The driver publishes unilidar_imu_initial -> unilidar_imu
 (the L2's own IMU attitude) and unilidar_imu -> unilidar_lidar; this launch adds
@@ -22,6 +26,8 @@ from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from rc_hardware_control import vehicle_geometry
+
 PACKAGE = 'unitree_lidar_ros2'
 
 # initialize_type and work_mode per transport (unilidar_sdk2 README, 3.2).
@@ -31,6 +37,22 @@ TRANSPORTS = {
     'ethernet': {'initialize_type': 2, 'work_mode': 0},
     'serial': {'initialize_type': 1, 'work_mode': 8},
 }
+
+
+def mount_defaults(props=None):
+    """The L2 mount pose in base_link, from Vehicle geometry. base_link sits at
+    axle height (wheel_radius above the floor); l2_height is above the floor.
+    The driver's unilidar_imu_initial frame is placed at the scan-window centre;
+    the IMU sits a few centimetres from it inside the L2."""
+    props = props if props is not None else vehicle_geometry.load_properties()
+    return {
+        'mount_x': props['l2_forward'],
+        'mount_y': 0.0,
+        'mount_z': props['l2_height'] - props['wheel_radius'],
+        'mount_roll': props['l2_roll'],
+        'mount_pitch': props['l2_pitch'],
+        'mount_yaw': 0.0,
+    }
 
 
 def lidar_actions(context):
@@ -71,6 +93,7 @@ def lidar_actions(context):
 
 
 def generate_launch_description():
+    mount = mount_defaults()
     args = [
         DeclareLaunchArgument('transport', default_value='ethernet',
                               description='ethernet or serial (USB-C, /dev/ttyACM0)'),
@@ -81,13 +104,14 @@ def generate_launch_description():
         DeclareLaunchArgument('range_max', default_value='30.0',
                               description='metres; the L2 reaches 30 m at 90% reflectivity'),
         DeclareLaunchArgument('parent_frame', default_value='base_link'),
-        DeclareLaunchArgument('mount_x', default_value='0.0'),
-        DeclareLaunchArgument('mount_y', default_value='0.0'),
-        DeclareLaunchArgument('mount_z', default_value='0.0'),
-        DeclareLaunchArgument('mount_roll', default_value='0.0'),
-        DeclareLaunchArgument('mount_pitch', default_value='0.0',
+        DeclareLaunchArgument('mount_x', default_value=f"{mount['mount_x']:.4f}"),
+        DeclareLaunchArgument('mount_y', default_value=f"{mount['mount_y']:.4f}"),
+        DeclareLaunchArgument('mount_z', default_value=f"{mount['mount_z']:.4f}"),
+        DeclareLaunchArgument('mount_roll', default_value=f"{mount['mount_roll']:.4f}",
+                              description='radians; pi is upside down'),
+        DeclareLaunchArgument('mount_pitch', default_value=f"{mount['mount_pitch']:.4f}",
                               description='radians, positive tilts the L2 down'),
-        DeclareLaunchArgument('mount_yaw', default_value='0.0'),
+        DeclareLaunchArgument('mount_yaw', default_value=f"{mount['mount_yaw']:.4f}"),
         DeclareLaunchArgument('foxglove', default_value='true',
                               description="false if the full launch's bridge is already up"),
     ]

@@ -75,3 +75,18 @@ def test_the_mount_tf_parents_the_driver_frames(module):
             for a in tf._Node__arguments]
     assert args[args.index('--child-frame-id') + 1] == 'unilidar_imu_initial'
     assert args[args.index('--frame-id') + 1] == 'base_link'
+
+
+def test_the_mount_defaults_come_from_vehicle_geometry(module):
+    """Moving the L2 is one measured edit in the xacro (v3 spec, story 10)."""
+    from rc_hardware_control import vehicle_geometry as vg
+    props = vg.load_properties()
+    ctx = context(module)
+    expected = {
+        'mount_x': props['l2_forward'],
+        'mount_z': props['l2_height'] - props['wheel_radius'],
+        'mount_roll': props['l2_roll'],
+        'mount_pitch': props['l2_pitch'],
+    }
+    for name, value in expected.items():
+        assert float(ctx.launch_configurations[name]) == pytest.approx(value, abs=1e-4), name

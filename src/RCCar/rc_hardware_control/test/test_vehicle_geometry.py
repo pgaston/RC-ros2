@@ -34,8 +34,16 @@ def footprint_of(costmap_params):
 
 def test_measured_properties_are_present(props):
     for name in ('wheel_radius', 'wheelbase', 'track_width', 'chassis_length',
-                 'chassis_width', 'ground_clearance', 'steer_max_angle'):
+                 'chassis_width', 'ground_clearance', 'steer_max_angle',
+                 'camera_height', 'l2_height'):
         assert props[name] > 0, name
+
+
+def test_l2_hangs_upside_down_above_the_chassis(props):
+    import math
+    assert props['l2_roll'] == pytest.approx(math.pi)
+    assert props['l2_height'] > props['ground_clearance'] + props['chassis_height']
+    assert abs(props['l2_pitch']) < math.radians(30)
 
 
 def test_steering_controller_uses_the_measured_wheel(props, steering):

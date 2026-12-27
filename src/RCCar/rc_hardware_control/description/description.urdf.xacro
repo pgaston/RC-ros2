@@ -32,8 +32,20 @@
   <xacro:property name="chassis_width"     value="0.27"/>
   <xacro:property name="chassis_height"    value="0.15"/>
   <xacro:property name="ground_clearance"  value="0.038"/>
-  <xacro:property name="camera_height"     value="0.127"/>  <!-- lens centre above ground -->
-  <xacro:property name="camera_forward"    value="0.20"/>   <!-- lens ahead of the axle midpoint -->
+  <!-- Sensor mounts on the v3 mast, measured 2026-12-27 with the car on the floor.
+       Heights are above the floor; forward is ahead of the axle midpoint.
+       camera: D435 colour camera on its ball head, assumed level.
+       l2: Unitree L2 hung upside down (dome down) under the horizontal 2020,
+       its front tilted 10 deg up on the printed tilt bracket. Its frame is the
+       middle of the scan window. l2_pitch follows the mount_pitch convention
+       of l2_test.launch.py: positive tilts the front down. -->
+  <xacro:property name="camera_height"     value="0.508"/>  <!-- 20 in, lens centre above ground -->
+  <xacro:property name="camera_forward"    value="0.0635"/> <!-- 2.5 in, front glass ahead of the axle midpoint -->
+  <xacro:property name="camera_pitch"      value="0.0"/>    <!-- rad, positive tilts down -->
+  <xacro:property name="l2_forward"        value="0.2032"/> <!-- 8 in, L2 centre ahead of the axle midpoint -->
+  <xacro:property name="l2_height"         value="0.3556"/> <!-- 14 in, middle of the scan window above ground -->
+  <xacro:property name="l2_roll"           value="${pi}"/>  <!-- upside down -->
+  <xacro:property name="l2_pitch"          value="${-10*pi/180}"/>  <!-- front 10 deg up -->
   <xacro:property name="steer_max_angle"   value="0.575"/>  <!-- measured mechanical lock, rad; see header -->
 
   <!-- Frames:
@@ -181,7 +193,23 @@
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
     <child link="camera_link"/>
-    <origin xyz="${camera_forward} 0 ${camera_height - wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${camera_forward} 0 ${camera_height - wheel_radius}" rpy="0 ${camera_pitch} 0"/>
+  </joint>
+
+  <!-- Unitree L2, rigidly on the mast. l2_link is the middle of the scan
+       window, z pointing out of the dome (down when level). The driver's own
+       frames (unilidar_imu_initial, unilidar_imu, unilidar_lidar) are not
+       attached here; l2_test.launch.py places them from the same properties. -->
+  <link name="l2_link">
+    <visual>
+      <geometry><box size="0.075 0.075 0.065"/></geometry>
+      <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
+    </visual>
+  </link>
+  <joint name="l2_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="l2_link"/>
+    <origin xyz="${l2_forward} 0 ${l2_height - wheel_radius}" rpy="${l2_roll} ${l2_pitch} 0"/>
   </joint>
 
 
