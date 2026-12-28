@@ -126,7 +126,7 @@ def accumulator_actions(context):
         name='cloud_accumulator',
         output='screen',
         parameters=[{
-            'input_topic': '/unilidar/cloud',
+            'input_topic': '/unilidar/cloud_corrected',
             'output_topic': ACCUMULATED,
             'target_frame': 'odom' if lio_running(context) else 'base_footprint',
             'decay_s': 2.0,

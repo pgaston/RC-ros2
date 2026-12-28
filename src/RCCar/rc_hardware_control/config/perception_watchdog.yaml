@@ -18,7 +18,7 @@
 #
 # Streams, subscribed raw (never decoded): silence longer than timeout_s is
 # stale and holds the car. Rates measured on the bench 2026-12-09.
-#   cloud 0.5 s: /unilidar/cloud at 12 Hz, so six clouds.
+#   cloud 0.5 s: /unilidar/cloud_corrected at 12 Hz, so six clouds.
 #   imu 0.2 s: /unilidar/imu at 250 Hz, so fifty readings.
 #   odometry 0.5 s: /odom from lio_odometry.py, once per cloud (12 Hz). It stops
 #     for good when lio_odometry.py sees a jump or a gap (its JumpGuard), which
@@ -84,7 +84,7 @@ perception_watchdog:
       glitch_window_s: 10.0
     streams: [cloud, imu, odometry]
     cloud:
-      topic: /unilidar/cloud
+      topic: /unilidar/cloud_corrected
       type: sensor_msgs/msg/PointCloud2
       timeout_s: 0.5
     imu:

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Perception bring-up, v3 (#59): the L2 driver, l2_imu_leveler.py, Point-LIO and
-lio_odometry.py.
+"""Perception bring-up, v3 (#59): the L2 driver, l2_range_corrector.py,
+l2_imu_leveler.py, Point-LIO and lio_odometry.py.
 
     odom -> base_footprint and /odom from the L2 cloud and IMU (Point-LIO, #56)
     the L2 fixed to base_link by the URDF (Vehicle geometry, #57)
+    /unilidar/cloud_corrected, the cloud with this L2's range error taken out;
+    /unilidar/cloud stays as the driver gives it, for the bags
 
 Interface (launch arguments):
   transport     ethernet (default) or serial; passed to l2_test.launch.py, as
                 are lidar_ip, local_ip, serial_port and range_max
   lio           false runs the driver alone: no odometry
+  l2_range_divisor  what the L2's distances are divided by (l2_range.py);
+                1.0 turns the correction off
   level_imu     false gives Point-LIO the L2's raw IMU. By default
                 l2_imu_leveler.py corrects it from the floor first, which needs
                 the car parked on level floor for a few seconds at each start;
@@ -32,7 +36,10 @@ from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
+
+from rc_hardware_control.l2_range import CORRECTED_CLOUD, DIVISOR
 
 POINT_LIO = 'point_lio'
 # l2_test.launch.py's arguments that this one passes through.
@@ -53,6 +60,7 @@ def point_lio_parameters(level_imu=True):
     """Overrides on the package's own unilidar_l2.yaml: its launch file's
     values, frames of its own, and nothing written into the source tree."""
     return {
+        'common.lid_topic': CORRECTED_CLOUD,
         'common.imu_topic': '/unilidar/imu_leveled' if level_imu else '/unilidar/imu',
         'use_imu_as_input': False,
         'prop_at_freq_of_imu': True,
@@ -83,6 +91,17 @@ def point_lio_built():
     except PackageNotFoundError:
         return False
     return True
+
+
+def corrector_actions():
+    corrector = Node(
+        package='rc_hardware_control',
+        executable='l2_range_corrector.py',
+        name='l2_range_corrector',
+        output='screen',
+        parameters=[{'divisor': ParameterValue(LaunchConfiguration('l2_range_divisor'), value_type=float)}],
+    )
+    return [corrector, end_with(corrector)]
 
 
 def lio_actions(context):
@@ -136,6 +155,9 @@ def generate_launch_description():
     args.append(DeclareLaunchArgument('level_imu', default_value='true',
                                       description="false: Point-LIO gets the L2's raw IMU"))
 
+    args.append(DeclareLaunchArgument('l2_range_divisor', default_value=str(DIVISOR),
+                                      description="divides the L2's distances; 1.0: as the driver gives them"))
+
     # The driver, fixed to the car: its attitude TF off /tf, the mount from the URDF.
     driver = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(PathJoinSubstitution([
@@ -144,4 +166,4 @@ def generate_launch_description():
                           'car_tree': 'true', 'foxglove': 'false'}.items(),
     )
 
-    return LaunchDescription(args + [driver, OpaqueFunction(function=lio_actions)])
+    return LaunchDescription(args + [driver, *corrector_actions(), OpaqueFunction(function=lio_actions)])

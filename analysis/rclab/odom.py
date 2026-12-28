@@ -38,9 +38,11 @@ def play(folder, offset, rate, log):
     from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
     from nav_msgs.msg import Odometry
     from rc_hardware_control.imu_leveling import RawImu
+    from rc_hardware_control.l2_range import CORRECTED_CLOUD, correct_fields
     from rclpy.qos import QoSProfile
+    from rclpy.serialization import deserialize_message
     from sensor_msgs.msg import Imu, PointCloud2
-
+    from sensor_msgs_py.point_cloud2 import dtype_from_fields
 
     try:
         share = get_package_share_directory('point_lio')
@@ -61,7 +63,7 @@ def play(folder, offset, rate, log):
 
     node.create_subscription(Odometry, '/aft_mapped_to_init', on_odometry, QoSProfile(depth=1000))
     imu = node.create_publisher(Imu, '/unilidar/imu_leveled', QoSProfile(depth=2000))
-    cloud = node.create_publisher(PointCloud2, b.CLOUD, QoSProfile(depth=20))
+    cloud = node.create_publisher(PointCloud2, CORRECTED_CLOUD, QoSProfile(depth=20))
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     sent = 0
     try:
@@ -87,7 +89,9 @@ def play(folder, offset, rate, log):
             if topic == b.IMU:
                 imu.publish(RawImu(data).without(offset))
             else:
-                cloud.publish(bytes(data))
+                m = deserialize_message(bytes(data), PointCloud2)
+                m.data = correct_fields(m.data, dtype_from_fields(m.fields, point_step=m.point_step))
+                cloud.publish(m)
                 sent += 1
             if (t - first) / 1e9 >= shown + 30:
                 shown += 30

@@ -2,7 +2,7 @@
 """L2 IMU leveler: corrects the L2's accelerometer for its error at this
 power-up, between the driver and Point-LIO (see imu_leveling.py for why).
 
-    /unilidar/imu, /unilidar/cloud -> /unilidar/imu_leveled
+    /unilidar/imu, /unilidar/cloud_corrected -> /unilidar/imu_leveled
 
 At start it publishes nothing until the car has stood still for window_s with
 the floor in view. It fits the floor in the cloud, takes the accelerometer's
@@ -32,6 +32,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 from rc_hardware_control.imu_leveling import (LevelingError, RawImu, accel_offset, angle_deg,
                                               fit_floor, is_still)
+from rc_hardware_control.l2_range import CORRECTED_CLOUD
 from rc_hardware_control.lio_odometry import pose_matrix
 
 # Readings held while levelling: over a minute at 250 Hz, longer than the watchdog's grace.
@@ -66,7 +67,7 @@ class ImuLeveler(Node):
         self._publisher = self.create_publisher(Imu, '/unilidar/imu_leveled', QoSProfile(depth=MAX_HELD))
         self.create_subscription(Imu, '/unilidar/imu', self._on_imu, QoSProfile(depth=1000), raw=True)
         self._cloud_subscription = self.create_subscription(
-            PointCloud2, '/unilidar/cloud', self._on_cloud, qos_profile_sensor_data)
+            PointCloud2, CORRECTED_CLOUD, self._on_cloud, qos_profile_sensor_data)
         self._timer = self.create_timer(0.5, self._try_to_level)
         self.get_logger().info(f'levelling the L2 IMU: keep the car parked for {self._window_s:g} s')
 

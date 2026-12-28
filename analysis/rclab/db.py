@@ -10,6 +10,8 @@ import sys
 
 import yaml
 
+from rc_hardware_control import l2_range
+
 from . import describe, rig
 
 SCHEMA = """
@@ -98,13 +100,16 @@ def read_manifest(root, bag, kind):
 
 def rig_inputs(root, known):
     path = root / 'calibration' / f"{known['id']}.json"
-    return {'rig': known, 'calibration': json.loads(path.read_text()) if path.exists() else None}
+    return {'rig': known, 'calibration': json.loads(path.read_text()) if path.exists() else None,
+            'l2_range_divisor': l2_range.DIVISOR}
 
 
 def staleness(root, manifest, known):
     made, reasons = manifest['inputs'], []
     if made['rig']['id'] != known['id']:
         reasons.append('sensor mounts changed')
+    if made.get('l2_range_divisor', 1.0) != l2_range.DIVISOR:
+        reasons.append('L2 range correction changed')
     if manifest['kind'] in ('map', 'pairs'):
         if made.get('calibration') != rig_inputs(root, known)['calibration']:
             reasons.append('camera calibration changed')

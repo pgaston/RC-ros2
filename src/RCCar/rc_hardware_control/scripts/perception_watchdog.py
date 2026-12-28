@@ -53,7 +53,7 @@ from rc_hardware_control.supervised_process import SupervisedProcess
 
 # name: (topic, type, timeout_s)
 DEFAULT_STREAMS = {
-    'cloud': ('/unilidar/cloud', 'sensor_msgs/msg/PointCloud2', 0.5),
+    'cloud': ('/unilidar/cloud_corrected', 'sensor_msgs/msg/PointCloud2', 0.5),
     'imu': ('/unilidar/imu', 'sensor_msgs/msg/Imu', 0.2),
     'odometry': ('/odom', 'nav_msgs/msg/Odometry', 0.5),
 }

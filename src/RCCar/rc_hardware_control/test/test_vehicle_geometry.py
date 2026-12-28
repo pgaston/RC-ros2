@@ -7,6 +7,7 @@ import pathlib
 import pytest
 import yaml
 
+from rc_hardware_control import l2_range
 from rc_hardware_control import vehicle_geometry as vg
 
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -79,7 +80,7 @@ def test_the_l2_obstacle_band_starts_at_the_tallest_climbable_step(props, nav2, 
     band = nav2[name][name]['ros__parameters']['obstacle_layer']['l2']
     assert band['min_obstacle_height'] == pytest.approx(vg.max_step_height(props), abs=1e-4)
     assert band['max_obstacle_height'] == pytest.approx(vg.OBSTACLE_BAND_UPPER_EDGE)
-    assert band['topic'] == '/unilidar/cloud'
+    assert band['topic'] == l2_range.CORRECTED_CLOUD
 
 
 def test_nav2_reads_the_l2_odometry(nav2):
@@ -133,12 +134,15 @@ def test_the_l2_hangs_dome_down_with_its_x_forward(props):
 
 def test_the_parked_floor_is_level_through_the_l2_mount(props):
     # Floor plane fitted in the cloud frame of session_20261228-084355 (car
-    # parked): its upward normal, and the cloud origin's height above it.
+    # parked): its upward normal, and the cloud origin's height above it, as the
+    # driver gave it. Its distances need the range correction; its angles do not.
     normal, height = (0.147, 0.043, -0.988), 0.442
     _, rpy, _ = vg.joint_origin('unilidar_joint', props)
     up = _rotation(*rpy)[2]            # base_link's z in the cloud frame
     assert sum(u * n for u, n in zip(up, normal)) > math.cos(math.radians(1.5))
-    assert props['l2_face_height'] == pytest.approx(height, abs=0.015)
+    floor_point = [-height * n for n in normal]
+    corrected = -sum(p * n for p, n in zip(l2_range.correct([floor_point])[0], normal))
+    assert props['l2_face_height'] == pytest.approx(corrected, abs=0.015)
 
 
 def test_the_cloud_origin_is_the_measured_mounting_face(props):

@@ -190,7 +190,7 @@ local_costmap:
         enabled: True
         observation_sources: l2
         l2:
-          topic: /unilidar/cloud
+          topic: /unilidar/cloud_corrected
           data_type: PointCloud2
           marking: True
           clearing: True
@@ -237,7 +237,7 @@ global_costmap:
         enabled: True
         observation_sources: l2
         l2:
-          topic: /unilidar/cloud
+          topic: /unilidar/cloud_corrected
           data_type: PointCloud2
           marking: True
           clearing: True

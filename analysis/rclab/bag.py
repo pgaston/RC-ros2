@@ -6,8 +6,9 @@ import struct
 import numpy as np
 from mcap.records import Channel, Message, Schema
 from mcap.stream_reader import StreamReader
+from rc_hardware_control import l2_range
 
-CLOUD, IMU = '/unilidar/cloud', '/unilidar/imu'
+CLOUD, IMU = l2_range.RAW_CLOUD, '/unilidar/imu'
 IMAGES = ('/camera/color/image_raw/compressed', '/camera/color/image_raw')
 CAMERA_INFO = '/camera/color/camera_info'
 
@@ -57,7 +58,8 @@ class Cdr:
 
 
 def decode_cloud(data):
-    """{'stamp', 'xyz' (N, 3), 'intensity', 'time' (s after stamp)}, finite points only."""
+    """{'stamp', 'xyz' (N, 3), 'intensity', 'time' (s after stamp)}, finite points only,
+    with the L2's range error taken out as on the car (l2_range.py)."""
     c = Cdr(data)
     stamp, _ = c.header()
     c.get('I', 2)
@@ -74,7 +76,7 @@ def decode_cloud(data):
     xyz = np.stack([points['x'], points['y'], points['z']], axis=1).astype(np.float64)
     keep = np.isfinite(xyz).all(axis=1)
     zeros = np.zeros(len(xyz))
-    return {'stamp': stamp, 'xyz': xyz[keep],
+    return {'stamp': stamp, 'xyz': l2_range.correct(xyz[keep]),
             'intensity': np.asarray(points['intensity'] if 'intensity' in fields else zeros)[keep],
             'time': np.asarray(points['time'] if 'time' in fields else zeros, float)[keep]}
 

@@ -2,7 +2,7 @@
 
 A catalog of the bags, 3D clouds from them, and image and depth pairs to fine-tune a
 depth-from-one-camera model. It runs in this repo's Docker setup on an x86_64 PC and takes the
-sensor mounts from the URDF, the IMU leveling from `rc_hardware_control`, and Point-LIO's
+sensor mounts from the URDF, the IMU leveling and the L2's range correction from `rc_hardware_control`, and Point-LIO's
 settings from `perception.launch.py`, so it processes a bag as the car would.
 
 ## Start
@@ -47,6 +47,9 @@ When the L2, the camera or their mounts change:
 
 A camera other than the RealSense must publish the same topics (`/camera/color/image_raw/compressed`,
 `/camera/color/camera_info`) and needs its lens calibrated first (ROS `camera_calibration`, a checkerboard).
+
+**Bags hold the L2's distances as it gave them, about 10% too far.** The lab corrects them as the car does
+(`l2_range.py`). Anything else that opens a bag, Foxglove included, shows them uncorrected.
 
 `lab odom` needs the car parked on level floor for 3 s near the start of the bag: that is how it
 measures the L2 IMU's error for that power-up. It stops at a lidar gap or a jump and says so.

@@ -67,7 +67,7 @@ def test_silent_until_the_floor_is_seen_then_every_reading_is_level():
         broadcaster = StaticTransformBroadcaster(node)
         broadcaster.sendTransform(mount)
         imu = node.create_publisher(Imu, '/unilidar/imu', 100)
-        cloud = node.create_publisher(PointCloud2, '/unilidar/cloud', 10)
+        cloud = node.create_publisher(PointCloud2, '/unilidar/cloud_corrected', 10)
         out = []
         node.create_subscription(Imu, '/unilidar/imu_leveled', out.append, QoSProfile(depth=5000))
         end = time.monotonic() + 15

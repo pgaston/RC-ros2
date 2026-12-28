@@ -43,7 +43,7 @@ def main():
     rclpy.init(args=ros_args, signal_handler_options=SignalHandlerOptions.NO)
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     node = rclpy.create_node('fake_perception')
-    cloud = node.create_publisher(PointCloud2, '/unilidar/cloud', 10)
+    cloud = node.create_publisher(PointCloud2, '/unilidar/cloud_corrected', 10)
     imu = node.create_publisher(Imu, '/unilidar/imu', 10)
     odometry = node.create_publisher(Odometry, '/odom', 10)
     tf = node.create_publisher(TFMessage, '/tf', 10)
