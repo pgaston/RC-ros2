@@ -6,8 +6,10 @@ power-up, between the driver and Point-LIO (see imu_leveling.py for why).
 
 At start it publishes nothing until the car has stood still for window_s with
 the floor in view. It fits the floor in the cloud, takes the accelerometer's
-offset from it, then publishes the readings held so far and every later one,
-corrected. Point-LIO waits for its IMU, so there is no odometry until then and
+offset from it, then publishes that still window's readings and every later
+one, corrected. Earlier readings are dropped: Point-LIO levels itself on its
+first 0.4 s of IMU, so if those were taken moving its floor slopes (3 deg on the
+bag of 2026-12-28 09:11). It skips clouds from before its first reading. Point-LIO waits for its IMU, so there is no odometry until then and
 the Perception watchdog holds the car. Start the car parked on level floor.
 
 While it cannot level (moving, no floor, an error beyond max_error_deg) it logs
@@ -126,12 +128,14 @@ class ImuLeveler(Node):
         off_mount = angle_deg(normal, mount_up)
         if off_mount > MOUNT_WARN_DEG:
             self.get_logger().warning(
-                f'the floor is {off_mount:.1f} deg from the L2 mount in the URDF: has the mount moved?')
+                f'the floor is {off_mount:.1f} deg from the L2 mount in the URDF: '
+                'is the car leaning, or has the mount moved?')
         self._timer.cancel()
         self.destroy_subscription(self._cloud_subscription)
         self._clouds.clear()
-        while self._held:
-            self._publisher.publish(self._held.popleft().without(self._offset))
+        self._held.clear()
+        for reading in window:
+            self._publisher.publish(reading.without(self._offset))
 
 
 def main():

@@ -1,5 +1,6 @@
 """L2 IMU leveler through its ROS interface: silent until it has seen the floor
-with the car parked, then every reading comes out, the held ones too, with
+with the car parked, then the readings of that still window and every later one
+come out, none from before it (Point-LIO levels itself on the first), with
 gravity along the floor's normal and nothing else changed. Needs rclpy (the
 Isaac image); about 10 s.
 """
@@ -27,13 +28,14 @@ from rc_hardware_control.imu_leveling import RawImu  # noqa: E402
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parents[1]
 LEVELER = PACKAGE_ROOT / 'scripts' / 'l2_imu_leveler.py'
 HEIGHT = 0.44
+MOVING = 100   # readings before this one are of a turning car
 
 
 def reading(index, frame_id='unilidar_imu'):
     msg = Imu()
     msg.header.frame_id = frame_id
     msg.header.stamp.sec, msg.header.stamp.nanosec = 1000 + index // 100, index % 100 * 10_000_000
-    msg.angular_velocity.z = 0.001
+    msg.angular_velocity.z = 0.001 if index >= MOVING else 0.5
     msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = -1.8, 0.8, -10.0
     return msg
 
@@ -89,15 +91,15 @@ def test_silent_until_the_floor_is_seen_then_every_reading_is_level():
                 rclpy.spin_once(node, timeout_sec=0.0)
                 time.sleep(0.01)
 
-        run(2.0, with_cloud=False)
+        run(2.5, with_cloud=False)
         assert out == [], 'no floor seen yet'
         run(4.0, with_cloud=True)
         end = time.monotonic() + 5
-        while len(out) < sent and time.monotonic() < end:
+        while time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=0.05)
-        assert len(out) == sent, 'the held readings come out too'
-        stamps = [m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 for m in out]
-        assert stamps == sorted(stamps)
+        stamps = [round((m.header.stamp.sec - 1000) * 100 + m.header.stamp.nanosec / 1e7) for m in out]
+        assert stamps == list(range(stamps[0], sent)), 'none lost or out of order'
+        assert MOVING <= stamps[0] < 400, 'from the still window on, not before'
         for msg in (out[0], out[-1]):
             a = msg.linear_acceleration
             assert (a.x, a.y, a.z) == pytest.approx((0.0, 0.0, -9.81), abs=0.02)
