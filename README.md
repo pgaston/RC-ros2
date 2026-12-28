@@ -3,6 +3,9 @@ cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
 
 source ./source_dev.sh && source install/setup.bash 
 
+# on Pop! for analysis
+./start_desktop.sh
+
 # sensors only - camera, L2
 ros2 launch rc_hardware_control sensors.launch.py
 
