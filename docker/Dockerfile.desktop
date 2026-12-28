@@ -24,4 +24,6 @@ RUN python3 -m pip install \
     "mcap>=1.2" \
     "rerun-sdk>=0.23" \
     "datasette<1" \
-    "transformers>=4.45,<5"
+    "transformers>=4.45,<5" \
+    onnx \
+    onnxruntime

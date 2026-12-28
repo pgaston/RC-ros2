@@ -78,3 +78,18 @@ Pairs are a .jpg and a 16-bit .png (millimetres along the camera's axis, 0 = not
   neither training nor the scores say anything about depth there.
 - Things that move are smeared over the `--window`. Record without people walking about.
 - Another camera needs its own intrinsics, and pictures from it in the training set.
+
+## On the car
+
+    analysis/lab export --name first            # a trained model, to /data/exports/first
+    analysis/lab export --name stock --base     # the same model as downloaded: what training has to beat
+
+Each prints the command that copies it to the car. Copy the calibration, `/data/calibration/rig-*.json`,
+to the same `depth_models` folder. Then `camera_depth_test.launch.py` (main README) runs the model there and
+scores it against the L2 on a live drive. Run `stock` and `first` over the same route to compare them.
+
+- `error` is the mean distance from the L2, `reads` the typical bias (+ is too far), `too far` the share of
+  points more than 25% beyond the L2: for driving, the number to watch, on the `obstacles` line most.
+- The L2 is the yardstick, not the truth: camera calibration, odometry and clock errors all count
+  against the camera, most at edges.
+- `--camera 1280x800` with `--base` when the camera is not 640x480; a trained model has its camera's shape.

@@ -25,9 +25,11 @@ ament_python_install_package(${PROJECT_NAME})
 # Install Python scripts as executables so `ros2 run` and the launch find them
 install(
   PROGRAMS
+    scripts/camera_depth.py
     scripts/camera_preview.py
     scripts/cloud_accumulator.py
     scripts/cmd_vel_logger.py
+    scripts/depth_vs_l2.py
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
     scripts/l2_imu_leveler.py
@@ -85,6 +87,9 @@ if(BUILD_TESTING)
   # Without motor control: the L2 bring-up under the watchdog, camera, UI, Nav2.
   ament_add_pytest_test(test_sensors_launch test/test_sensors_launch.py)
   ament_add_pytest_test(test_dds_profile test/test_dds_profile.py)
+  # Depth from the camera against the L2: the arithmetic, the launch, both nodes.
+  ament_add_pytest_test(test_camera_depth test/test_camera_depth.py)
+  ament_add_pytest_test(test_camera_depth_nodes test/test_camera_depth_nodes.py TIMEOUT 600)
 endif()
 
 ## EXPORTS

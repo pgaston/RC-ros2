@@ -25,6 +25,7 @@ rc_hardware_control/
   launch/rccarauto.launch.py           the full stack
   launch/perception.launch.py          Perception bring-up: the L2 driver, l2_imu_leveler.py, Point-LIO, lio_odometry.py
   launch/sensors.launch.py             everything but motor control: watchdog, camera, Vizanti, Nav2 on request
+  launch/camera_depth_test.launch.py   depth from the camera alone, scored against the L2; in no other launch
   test/test_perception_launch.py       the Perception bring-up interface, under colcon test
   test/test_vehicle_geometry.py        every value derived from the xacro's Vehicle geometry
   test/test_behavior_tree.py           the car-like tree's shape and limits

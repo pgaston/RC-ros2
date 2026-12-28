@@ -93,8 +93,8 @@ def test_no_camera_in_the_bring_up():
 
 def test_launch_directory_holds_only_the_known_launches():
     names = sorted(f.name for f in LAUNCH_DIR.glob('*.launch.py'))
-    assert names == ['l2_record.launch.py', 'l2_test.launch.py', 'perception.launch.py',
-                     'rccarauto.launch.py', 'sensors.launch.py', 'ui.launch.py']
+    assert names == ['camera_depth_test.launch.py', 'l2_record.launch.py', 'l2_test.launch.py',
+                     'perception.launch.py', 'rccarauto.launch.py', 'sensors.launch.py', 'ui.launch.py']
 
 
 def test_the_goal_relay_holds_goals_in_map():

@@ -19,6 +19,9 @@ if python3 -c 'import torch, transformers' 2>/dev/null; then
     python3 "$here/tests/tiny_model.py" "$RCCAR_DATA/tiny" 2>/dev/null
     "$lab" train --name test --train sim_a --val sim_b --base "$RCCAR_DATA/tiny" --epochs 6 --width 252 --lr 2e-3 --unfreeze --workers 2
     "$lab" predict sim_b --name test --count 3
+    echo "== export for the car"
+    "$lab" export --name test
+    "$lab" export --name stock --base "$RCCAR_DATA/tiny" --width 252
 else echo "== no torch here: training not tested"; fi
 if python3 -c 'import rerun' 2>/dev/null; then "$lab" view sim_a --save "$RCCAR_DATA/a.rrd"; fi
 "$lab" list

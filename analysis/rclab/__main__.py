@@ -44,8 +44,12 @@ def table(rows, columns):
         print('  '.join(v.ljust(w) for v, w in zip(r, widths)).rstrip())
 
 
+def jetson():
+    return (yaml.safe_load((HERE / 'lab.yaml').read_text()) or {}).get('jetson') or {}
+
+
 def sync(root):
-    j = (yaml.safe_load((HERE / 'lab.yaml').read_text()) or {}).get('jetson') or {}
+    j = jetson()
     if not j.get('bags'):
         raise SystemExit('Set jetson: bags: in analysis/lab.yaml first (on the Jetson: echo $ISAAC_ROS_WS/runs/bags)')
     root.mkdir(parents=True, exist_ok=True)
@@ -136,6 +140,12 @@ def main():
     c = add('predict', "pictures of a trained model's depth beside the lidar", 1)
     c.add_argument('--name', required=True)
     c.add_argument('--count', type=int, default=20)
+    c = add('export', 'pack a trained depth model for the car (camera_depth_test.launch.py)')
+    c.add_argument('--name', required=True, help='the trained model; with --base, a name for the result')
+    c.add_argument('--base', nargs='?', const='depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf',
+                   help='export this model as downloaded instead, to see what training has to beat')
+    c.add_argument('--camera', default='640x480', help='with --base: the size of the camera\'s pictures')
+    c.add_argument('--width', type=int, default=518, help='with --base: network input width, pixels')
     a = p.parse_args()
     root = data_root()
 
@@ -196,6 +206,13 @@ def main():
         train.fit(root, a.name, find_bags(root, a.train), find_bags(root, a.val), a.base, a.epochs, a.batch,
                   a.width, a.lr, a.unfreeze, a.workers)
         db.rebuild(root)
+    elif a.command == 'export':
+        from . import export
+        size = re.fullmatch(r'(\d+)x(\d+)', a.camera)
+        if not size:
+            raise SystemExit('--camera is WIDTHxHEIGHT, such as 640x480')
+        out = export.run(root, a.name, a.base, [int(v) for v in size.groups()], a.width)
+        print('To the car:\n  ' + export.send_command(out, jetson()))
     elif a.command == 'predict':
         from . import train
         train.predict(root, a.name, find_bags(root, a.bags)[0], a.count)

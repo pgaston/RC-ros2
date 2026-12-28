@@ -225,6 +225,16 @@ ros2 bag info ~/.ros/bags/l2/<session>   # expect ~12 Hz cloud, ~250 Hz IMU, ~15
 #   cloud missing for 9 s, then a 22 s gap (2026-12-07). Started warm, it had none.
 
 
+# Depth from the camera alone, against the L2 (a test: no other launch runs it, nothing drives on it).
+#   The model comes from the desktop: analysis/README.md, "On the car".
+ros2 launch rc_hardware_control sensors.launch.py          # terminal 1; car parked on level floor
+ros2 launch rc_hardware_control camera_depth_test.launch.py \
+    model:=~/.ros/depth_models/stock calibration:=~/.ros/depth_models/rig-XXXXXXXX.json   # terminal 2
+#   The first start builds the TensorRT engine (minutes, once per model). It then checks the depth is
+#   what the desktop got, and will not run if not. Drive; a table of errors prints every 10 s, and on
+#   Ctrl-C of terminal 2 goes to runs/depth_test/<time>-<name>/ on the host. Foxglove, fixed frame odom:
+#   /unilidar/cloud with /camera_depth/points, and /depth_vs_l2/image/compressed (red: reads too far).
+
 # Analysing bags on an x86 desktop (3D clouds, depth training): ./start_desktop.sh, then
 #   analysis/README.md. Same workspace and URDF, its own image (docker/Dockerfile.desktop).
 
