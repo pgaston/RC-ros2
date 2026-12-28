@@ -2,6 +2,7 @@
 import csv
 import json
 import pathlib
+import sqlite3
 import sys
 
 import cv2
@@ -71,8 +72,11 @@ for bag, radius in (('l2/session_sim_a', 1.9), ('l2/session_sim_b', 1.5)):
     check('labels over 10% wrong (share)', np.mean(e > 0.1), 0.06)
 print('calibration/corrected_bags')
 # decode_cloud corrects what it reads, so on a copy it corrects twice; undo one
-pairs = list(zip(*([b.decode_cloud(data)['xyz'] for _, _, _, data in b.messages(root / folder / 'session_sim_a', {b.CLOUD})]
-                   for folder in ('l2', 'calibration/corrected_bags')), strict=True))
+copied, = (root / 'calibration/corrected_bags/session_sim_a').glob('*.db3')
+copies = sqlite3.connect(copied).execute('SELECT m.data FROM messages m JOIN topics t ON t.id = m.topic_id '
+                                         'WHERE t.name = ? ORDER BY m.timestamp', (b.CLOUD,))
+pairs = [(b.decode_cloud(data)['xyz'], b.decode_cloud(copy)['xyz']) for (_, _, _, data), (copy,)
+         in zip(b.messages(root / 'l2/session_sim_a', {b.CLOUD}), copies, strict=True)]
 check('corrected copy differs from the lab\'s own correction, worst (m)',
       max(np.abs(l2_range.correct(copy, 1 / l2_range.DIVISOR) - own).max() for own, copy in pairs), 1e-5)
 print('FAILED: ' + ', '.join(failed) if failed else 'all checks passed')

@@ -3,6 +3,7 @@
 direct_visual_lidar_calibration reads the driver's cloud as recorded, about 10% too far
 (l2_range.py), which would put the camera that much too far from the L2. The copies hold only
 the cloud, one picture topic and its camera_info, so it cannot pick the depth pictures instead.
+They are sqlite3 bags, as its Docker image has no mcap plugin.
 They are outside l2/, so the lab does not take them for bags and correct them again."""
 import pathlib
 import shutil
@@ -54,7 +55,7 @@ def copy(source, target):
         raise SystemExit(f'{source} has no {" or ".join(missing)}')
     counts = dict.fromkeys((b.CLOUD, image, b.CAMERA_INFO), 0)
     writer = rosbag2_py.SequentialWriter()
-    writer.open(rosbag2_py.StorageOptions(uri=str(target), storage_id='mcap'), plain)
+    writer.open(rosbag2_py.StorageOptions(uri=str(target), storage_id='sqlite3'), plain)
     for name in counts:
         writer.create_topic(topics[name])
     for reader in readers:
