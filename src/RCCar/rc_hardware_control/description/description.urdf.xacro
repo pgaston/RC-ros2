@@ -32,34 +32,39 @@
   <xacro:property name="mast_forward"      value="0.077"/>   <!-- PHOTO -->
   <xacro:property name="bar_height"        value="0.443"/>   <!-- PHOTO centre of the horizontal 2020 -->
   <xacro:property name="bar_tip_forward"   value="0.274"/>   <!-- PHOTO -->
-  <xacro:property name="camera_height"     value="0.52"/>    <!-- PHOTO lens centre -->
-  <xacro:property name="camera_forward"    value="0.21"/>   <!-- PHOTO lens -->
+  <xacro:property name="camera_height"     value="0.508"/>   <!-- TAPE 20 in, lens centre -->
+  <xacro:property name="camera_forward"    value="0.21"/>   <!-- PHOTO lens; TAPE said 2.5 in = 0.064, behind the mast: re-measure -->
   <xacro:property name="camera_pitch"      value="0.12"/>    <!-- PHOTO rad, positive looks down; the ball head moves -->
   <xacro:property name="steer_max_angle"   value="0.575"/>  <!-- v2 car's; see header -->
 
   <!-- Unitree L2 lidar (v3, #57), hung upside down under the bar, cable toward
        the mast, so its +x is forward and its dome points down.
-       Measure and edit the first three; every L2 frame and derived value
+       Measure and edit the first four; every L2 frame and derived value
        follows (test_vehicle_geometry.py).
-       l2_face_forward, l2_face_height: centre of the flat face it is bolted by.
+         TAPE   measured on the car, 2026-12-27.
+         CLOUD  plane fitted to the floor in runs/bags/l2/session_20261228-084355,
+                car parked: about 1 deg and 1 cm.
+       l2_face_forward, l2_face_height: centre of the flat face it is bolted by,
+       the cloud's origin.
        l2_pitch: rad, tilt of that face from level, positive with the front edge
-       lower. Not deliberate as photographed: upside down, the L2 sees nothing
-       above that face's plane, so front-down hides everything ahead beyond
-       l2_face_height / tan(l2_pitch), about 2.3 m. 0 when it is levelled. -->
-  <xacro:property name="l2_face_forward"   value="0.178"/>  <!-- PHOTO -->
-  <xacro:property name="l2_face_height"    value="0.41"/>   <!-- PHOTO -->
-  <xacro:property name="l2_pitch"          value="0.18"/>   <!-- PHOTO 10 deg -->
-  <xacro:property name="l2_roll"           value="${pi}"/>
+       lower. Negative here: the front is up, so the L2 sees ahead above its own
+       height. (TAPE says 10 deg up; the photos' 10 deg down was wrong.)
+       l2_roll: pi is upside down; 0.043 less is its right side 2.5 deg high,
+       what is left after the mount was squared up on 2026-12-28. -->
+  <xacro:property name="l2_face_forward"   value="0.198"/>  <!-- TAPE scan window 8 in = 0.203, less the tilt -->
+  <xacro:property name="l2_face_height"    value="0.44"/>   <!-- CLOUD -->
+  <xacro:property name="l2_pitch"          value="-0.15"/>  <!-- CLOUD 8.6 deg front up; the L2's own IMU disagrees by 10 deg, unexplained -->
+  <xacro:property name="l2_roll"           value="${pi - 0.043}"/>  <!-- CLOUD -->
   <!-- unilidar_imu -> unilidar_lidar, fixed by the L2's build: the values the
        driver broadcasts itself (unilidar_sdk2, unitree_lidar_ros2.h). -->
   <xacro:property name="l2_lidar_x"        value="0.007698"/>
   <xacro:property name="l2_lidar_y"        value="0.014655"/>
   <xacro:property name="l2_lidar_z"        value="-0.00667"/>
   <!-- The IMU frame (unilidar_imu, the L2 body frame) from the face, which is the
-       cloud's origin: the offset above, turned upside down and pitched. -->
-  <xacro:property name="l2_forward"        value="${l2_face_forward - l2_lidar_x*cos(l2_pitch) + l2_lidar_z*sin(l2_pitch)}"/>
-  <xacro:property name="l2_left"           value="${l2_lidar_y}"/>
-  <xacro:property name="l2_height"         value="${l2_face_height + l2_lidar_x*sin(l2_pitch) + l2_lidar_z*cos(l2_pitch)}"/>
+       cloud's origin: the offset above, turned by the roll and pitch. -->
+  <xacro:property name="l2_forward"        value="${l2_face_forward - l2_lidar_x*cos(l2_pitch) - l2_lidar_y*sin(l2_pitch)*sin(l2_roll) - l2_lidar_z*sin(l2_pitch)*cos(l2_roll)}"/>
+  <xacro:property name="l2_left"           value="${l2_lidar_z*sin(l2_roll) - l2_lidar_y*cos(l2_roll)}"/>
+  <xacro:property name="l2_height"         value="${l2_face_height + l2_lidar_x*sin(l2_pitch) - l2_lidar_y*cos(l2_pitch)*sin(l2_roll) - l2_lidar_z*cos(l2_pitch)*cos(l2_roll)}"/>
   <!-- Steepest slope the car climbs, rad. PLACEHOLDER (15 deg) until measured on
        a ramp; a Traversability limit (vehicle_geometry.max_slope). -->
   <xacro:property name="max_slope"         value="0.26"/>

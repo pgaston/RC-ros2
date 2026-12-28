@@ -128,7 +128,17 @@ def test_the_l2_hangs_dome_down_with_its_x_forward(props):
     rot = _rotation(*rpy)
     assert rot[2][2] < -0.8            # +z, out through the dome, points down
     assert rot[0][0] > 0.8             # +x, away from the cable, points forward
-    assert rot[2][0] == pytest.approx(-math.sin(props['l2_pitch']))   # front edge lower
+    assert rot[2][0] == pytest.approx(-math.sin(props['l2_pitch']))   # positive pitch: front edge lower
+
+
+def test_the_parked_floor_is_level_through_the_l2_mount(props):
+    # Floor plane fitted in the cloud frame of session_20261228-084355 (car
+    # parked): its upward normal, and the cloud origin's height above it.
+    normal, height = (0.147, 0.043, -0.988), 0.442
+    _, rpy, _ = vg.joint_origin('unilidar_joint', props)
+    up = _rotation(*rpy)[2]            # base_link's z in the cloud frame
+    assert sum(u * n for u, n in zip(up, normal)) > math.cos(math.radians(1.5))
+    assert props['l2_face_height'] == pytest.approx(height, abs=0.015)
 
 
 def test_the_cloud_origin_is_the_measured_mounting_face(props):
