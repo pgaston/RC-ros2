@@ -23,7 +23,7 @@ rc_hardware_control/
   config/disable_shm.xml               FastDDS profile used inside the container
   behavior_trees/navigate_to_pose_car_like.xml   Recovery: reverse, pause, replan; three then abort
   launch/rccarauto.launch.py           the full stack
-  launch/perception.launch.py          Perception bring-up: the L2 driver, l2_imu_leveler.py, Point-LIO, lio_odometry.py
+  launch/perception.launch.py          Perception bring-up: the L2 driver, l2_range_corrector.py, l2_imu_leveler.py, Point-LIO, lio_odometry.py
   launch/sensors.launch.py             everything but motor control: watchdog, camera, Vizanti, Nav2 on request
   test/test_perception_launch.py       the Perception bring-up interface, under colcon test
   test/test_vehicle_geometry.py        every value derived from the xacro's Vehicle geometry
@@ -44,7 +44,7 @@ There is no feedback. The state interfaces echo the command and `steer_bot_hardw
 
 The measured dimensions live once, as xacro properties at the top of the URDF. The Steering controller's wheelbase and wheel radii, the Nav2 footprint (chassis box plus 2 cm), the planner's minimum turning radius floor and the Arrival tolerance (one car length) are derived from them, the L2 mount is fixed to base_link, the obstacle band's lower edge is the tallest climbable step, and `test_vehicle_geometry.py` fails if any copy drifts.
 
-Both costmaps read one obstacle source, the L2 cloud on `/unilidar/cloud` through an obstacle layer, plus inflation. Interim until Traversability (#58, #62): any point between 0.0295 m (`max_step_height` in `vehicle_geometry.py`, half the wheel radius) and 0.65 m (above the mast) above odom's z = 0 marks a cell, and every ray clears. odom's z is zero at the floor under the car where the odometry started, so the band is a height above the floor on level ground and tilts with odom on a slope. Nav2 reads odometry on `/odom` (lio_odometry.py from Point-LIO). The costmaps are in odom; Goals are held in map (ADR-0002), and map -> odom is an identity until loop closure (#56).
+Both costmaps read one obstacle source, the range-corrected L2 cloud on `/unilidar/cloud_corrected` through an obstacle layer, plus inflation. Interim until Traversability (#58, #62): any point between 0.0295 m (`max_step_height` in `vehicle_geometry.py`, half the wheel radius) and 0.65 m (above the mast) above odom's z = 0 marks a cell, and every ray clears. odom's z is zero at the floor under the car where the odometry started, so the band is a height above the floor on level ground and tilts with odom on a slope. Nav2 reads odometry on `/odom` (lio_odometry.py from Point-LIO). The costmaps are in odom; Goals are held in map (ADR-0002), and map -> odom is an identity until loop closure (#56).
 
 ## Build and run
 

@@ -73,8 +73,24 @@ def test_point_lio_gets_the_leveled_imu_unless_told_otherwise(module, monkeypatc
     assert [n.node_executable for n in nodes] == ['pointlio_mapping', 'lio_odometry.py']
 
 
-def test_lio_false_is_the_driver_alone(module):
+def test_lio_false_has_no_odometry(module):
     assert module.lio_actions(context(lio='false')) == []
+
+
+def test_everything_that_measures_uses_the_corrected_cloud_and_bags_keep_the_raw_one(module):
+    # With or without odometry: the costmaps and the watchdog need it too.
+    entities = module.generate_launch_description().entities
+    (corrector,) = [e for e in entities if isinstance(e, Node)]
+    assert corrector.node_executable == 'l2_range_corrector.py'
+    assert [e for e in entities if isinstance(e, RegisterEventHandler)], 'its death ends the bring-up'
+    corrected = '/unilidar/cloud_corrected'
+    assert module.point_lio_parameters()['common.lid_topic'] == corrected
+    for name in ('config/my_custom_nav2_params.yaml', 'config/perception_watchdog.yaml', 'launch/sensors.launch.py'):
+        lines = [line for line in (PACKAGE_DIR / name).read_text().splitlines() if '/unilidar/cloud' in line]
+        assert lines
+        for line in lines:
+            assert corrected in line or '_accumulated' in line, (name, line)
+    assert "'/unilidar/cloud'," in (LAUNCH_DIR / 'l2_record.launch.py').read_text()
 
 
 def test_unbuilt_point_lio_is_reported_not_fatal(module, monkeypatch):

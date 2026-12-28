@@ -12,6 +12,7 @@ echo "== simulating two drives";  python3 "$here/tests/simulate.py" "$RCCAR_DATA
 "$lab" index
 echo "== odometry, in real time"; "$lab" odom sim_a sim_b
 "$lab" calib-import HEAD "$RCCAR_DATA/truth.json"
+echo "== calibration copies";      "$lab" calib-bags sim_a
 echo "== map and pairs";          "$lab" map sim_a sim_b;  "$lab" pairs sim_a sim_b
 echo "== against the truth";      python3 "$here/tests/check.py" "$RCCAR_DATA"
 if python3 -c 'import torch, transformers' 2>/dev/null; then

@@ -2,7 +2,7 @@
 checking the whole chain. analysis/test.sh runs it.
 
 The L2 hangs where this checkout's URDF puts it, its IMU's accelerometer is off
-by about 9 deg, and the car parks before it drives."""
+by about 9 deg, it reads too far as the real one does, and the car parks before it drives."""
 import json
 import pathlib
 import sys
@@ -15,6 +15,7 @@ from rclpy.serialization import serialize_message
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CameraInfo, CompressedImage, Imu, PointCloud2, PointField
 
+from rc_hardware_control import l2_range
 from rc_hardware_control.urdf_snapshot import snapshot
 from rclab import geometry as g
 from rclab import rig as rig_module
@@ -99,7 +100,7 @@ def write(folder, rig, truth, radius=1.9, sign=1, seed=0):
         distance, colour = cast(p, np.einsum('nij,nj->ni', r, ray))
         points = np.zeros(n, kind)
         xyz = ray * (distance + rng.normal(0, 0.008, n))[:, None]
-        points['x'], points['y'], points['z'] = xyz.T
+        points['x'], points['y'], points['z'] = l2_range.correct(xyz, 1 / l2_range.DIVISOR).T   # its range error, put in
         points['intensity'], points['time'] = colour.mean(axis=1), dt
         m = PointCloud2(height=1, width=n, point_step=kind.itemsize, row_step=kind.itemsize * n, is_dense=True, data=points.tobytes())
         m.fields = [PointField(name=k, offset=kind.fields[k][1], datatype=6 if k == 'ring' else 7, count=1)

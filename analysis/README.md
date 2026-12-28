@@ -2,7 +2,7 @@
 
 A catalog of the bags, 3D clouds from them, and image and depth pairs to fine-tune a
 depth-from-one-camera model. It runs in this repo's Docker setup on an x86_64 PC and takes the
-sensor mounts from the URDF, the IMU leveling from `rc_hardware_control`, and Point-LIO's
+sensor mounts from the URDF, the IMU leveling and the L2's range correction from `rc_hardware_control`, and Point-LIO's
 settings from `perception.launch.py`, so it processes a bag as the car would.
 
 ## Start
@@ -48,6 +48,9 @@ When the L2, the camera or their mounts change:
 A camera other than the RealSense must publish the same topics (`/camera/color/image_raw/compressed`,
 `/camera/color/camera_info`) and needs its lens calibrated first (ROS `camera_calibration`, a checkerboard).
 
+**Bags hold the L2's distances as it gave them, about 10% too far.** The lab corrects them as the car does
+(`l2_range.py`). Anything else that opens a bag, Foxglove included, shows them uncorrected.
+
 `lab odom` needs the car parked on level floor for 3 s near the start of the bag: that is how it
 measures the L2 IMU's error for that power-up. It stops at a lidar gap or a jump and says so.
 
@@ -64,17 +67,21 @@ Needed for colour and depth labels, again whenever the ball head moves.
 
 1. Park facing a cluttered scene at 1-5 m and record 30 s of raw colour, 3-5 scenes, then `lab sync`:
    `ros2 launch rc_hardware_control l2_record.launch.py raw_color:=true output_dir:=~/.ros/bags/l2/calibration`
-2. On the PC, outside the container (no `-d` flag to preprocess: the car is parked):
+2. `analysis/lab calib-bags` copies them to `calibration/corrected_bags` with the L2's range corrected: the
+   tool below reads bags directly, and from the originals the camera would come out about 10% too far from
+   the L2. It takes every bag in `l2/calibration` with the newest one's rig, or the bags you name, and
+   replaces the copies made before.
+3. On the PC, outside the container (no `-d` flag to preprocess: the car is parked):
 
        xhost +local:root; mkdir -p ~/rccar-bags/calibration/work
        docker run --rm -it --net host --gpus all -e DISPLAY=$DISPLAY \
-         -v ~/rccar-bags/l2/calibration:/bags -v ~/rccar-bags/calibration/work:/work \
+         -v ~/rccar-bags/calibration/corrected_bags:/bags -v ~/rccar-bags/calibration/work:/work \
          koide3/direct_visual_lidar_calibration:humble bash
        ros2 run direct_visual_lidar_calibration preprocess -a -v /bags /work
        ros2 run direct_visual_lidar_calibration initial_guess_manual /work   # pick matching points, Save
        ros2 run direct_visual_lidar_calibration calibrate /work
 
-3. `analysis/lab calib-import CALIBRATION_BAG /data/calibration/work/calib.json`, and compare the camera
+4. `analysis/lab calib-import CALIBRATION_BAG /data/calibration/work/calib.json`, and compare the camera
    position it prints with the car. `lab calib-guess BAG` takes it from the URDF, for a first look only.
 
 ## Depth training

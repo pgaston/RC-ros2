@@ -43,7 +43,8 @@
        follows (test_vehicle_geometry.py).
          TAPE   measured on the car, 2026-12-27.
          CLOUD  plane fitted to the floor in runs/bags/l2/session_20261228-084355,
-                car parked: about 1 deg and 1 cm.
+                car parked: about 1 deg. Angles only: the L2 reads distances
+                too far (l2_range.py).
        l2_face_forward, l2_face_height: centre of the flat face it is bolted by,
        the cloud's origin.
        l2_pitch: rad, tilt of that face from level, positive with the front edge
@@ -52,7 +53,7 @@
        l2_roll: pi is upside down; 0.043 less is its right side 2.5 deg high,
        what is left after the mount was squared up on 2026-12-28. -->
   <xacro:property name="l2_face_forward"   value="0.198"/>  <!-- TAPE scan window 8 in = 0.203, less the tilt -->
-  <xacro:property name="l2_face_height"    value="0.44"/>   <!-- CLOUD -->
+  <xacro:property name="l2_face_height"    value="0.406"/>  <!-- TAPE 16 in, 2026-12-28; the corrected cloud agrees -->
   <xacro:property name="l2_pitch"          value="-0.15"/>  <!-- CLOUD 8.6 deg front up; the L2's own IMU disagrees by 10 deg, unexplained -->
   <xacro:property name="l2_roll"           value="${pi - 0.043}"/>  <!-- CLOUD -->
   <!-- unilidar_imu -> unilidar_lidar, fixed by the L2's build: the values the

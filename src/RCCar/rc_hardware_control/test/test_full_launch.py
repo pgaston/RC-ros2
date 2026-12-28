@@ -52,7 +52,7 @@ def test_the_bridge_passes_the_preview_and_no_full_rate_image(nodes):
     bridge = nodes['foxglove_bridge']
     assert bridge_passes(bridge, PREVIEW_TOPIC)
     for full_rate in ('/camera/color/image_raw', '/camera/color/image_raw/compressed',
-                      '/unilidar/cloud'):
+                      '/unilidar/cloud', '/unilidar/cloud_corrected'):
         assert not bridge_passes(bridge, full_rate), full_rate
 
 
@@ -164,7 +164,7 @@ def test_rosbridge_passes_what_the_ipad_ui_needs(nodes):
 
 def test_rosbridge_keeps_the_raw_cloud_and_full_rate_images_off_the_link(nodes):
     for node in ('rosbridge_websocket', 'rosapi_node'):
-        for topic in ('/unilidar/cloud', '/camera/color/image_raw',
+        for topic in ('/unilidar/cloud', '/unilidar/cloud_corrected', '/camera/color/image_raw',
                       '/camera/color/image_raw/compressed', '/cmd_vel', '/cmd_vel_mux'):
             assert not rosbridge_passes(nodes[node], 'topics_glob', topic), (node, topic)
 

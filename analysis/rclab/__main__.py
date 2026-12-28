@@ -124,6 +124,8 @@ def main():
     c.add_argument('--allow-guess', action='store_true', help='use an uncalibrated camera pose')
     c = add('rig', "use another commit's URDF for these bags than the one recorded with them", '+')
     c.add_argument('ref', help='commit, branch or tag; recorded for the one kept with the bag; none if not made on the car')
+    add('calib-bags', "copies of calibration bags with the L2's range corrected, for direct_visual_lidar_calibration; "
+        'all in l2/calibration with the newest rig, if none are named', '*')
     c = add('calib-guess', "camera pose from a commit's URDF, for a first look")
     c.add_argument('ref', help='a bag, or a commit, branch or tag')
     c = add('calib-import', 'camera pose from direct_visual_lidar_calibration')
@@ -189,6 +191,9 @@ def main():
     if a.command == 'rig':
         set_rig(root, find_bags(root, a.bags), a.ref)
         db.rebuild(root)
+    elif a.command == 'calib-bags':
+        from . import calib_bags
+        calib_bags.run(root, find_bags(root, a.bags))
     elif a.command == 'list':
         table(db.query(root, 'SELECT * FROM overview'),
               ['bag', 'start_local', 'duration_s', 'what', 'rig_id', 'quality', 'odom', 'map', 'pairs', 'stale'])

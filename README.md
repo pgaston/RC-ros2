@@ -3,6 +3,9 @@ cd ${ISAAC_ROS_WS}/src/isaac_ros_common/scripts
 
 source ./source_dev.sh && source install/setup.bash 
 
+# on Pop! for analysis
+./start_desktop.sh
+
 # sensors only - camera, L2
 ros2 launch rc_hardware_control sensors.launch.py
 
@@ -207,6 +210,8 @@ ros2 launch rc_hardware_control l2_test.launch.py
 #   (through the perception watchdog, with car_tree:=true: the driver's TF on /unilidar/tf, the
 #   mount from the URDF), and a second driver would fight the first for the L2.
 ros2 topic hz /unilidar/cloud    # and /unilidar/imu
+#   This L2 reads distances about 10% too far (tape, 2026-12-28; l2_range.py). /unilidar/cloud and the bags
+#   have them as read; the car's launches use /unilidar/cloud_corrected.
 # Expect ~12 Hz cloud and ~250 Hz IMU. The launch sends the L2 its work mode (IMU on), but the
 #   L2 applies a mode change only after a power cycle: if /unilidar/imu is silent (and so no
 #   /tf, no unilidar_imu_initial frame) while the cloud is fine, power-cycle the L2 and relaunch.
