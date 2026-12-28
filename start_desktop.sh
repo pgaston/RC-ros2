@@ -32,7 +32,12 @@ scripts/fetch_point_lio.sh
 
 # Made here, or docker would make them as root. run_dev.sh mounts .Xauthority too.
 mkdir -p runs "$RCCAR_DATA" ~/.ssh ~/.cache/huggingface
-touch ~/.gitconfig ~/.Xauthority
+for file in ~/.gitconfig ~/.Xauthority; do
+    # Docker makes a missing mount as a directory owned by root: an earlier container may have.
+    if [ -d "$file" ]; then fail "$file is a directory, not a file" "sudo rmdir $file"; fi
+    [ -e "$file" ] || touch "$file"
+    [ -r "$file" ] || fail "you cannot read $file" "sudo chown $USER: $file"
+done
 
 # run_dev.sh reads these from the home directory, as in start_workspace.sh. The
 # arguments file has a name of its own, so a car's setup is never replaced.
