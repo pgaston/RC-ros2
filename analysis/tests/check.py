@@ -9,7 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import simulate as s  # noqa: E402
-from rclab import db, geometry as g, rig as rig_module  # noqa: E402
+from rc_hardware_control import l2_range  # noqa: E402
+from rclab import bag as b, db, geometry as g, rig as rig_module  # noqa: E402
 from rclab.cloud import read_ply  # noqa: E402
 
 root = pathlib.Path(sys.argv[1])
@@ -68,5 +69,11 @@ for bag, radius in (('l2/session_sim_a', 1.9), ('l2/session_sim_b', 1.5)):
     check('label error, median (share of distance)', np.median(e), 0.02)
     check('label scale bias (share)', abs(np.median(bias)), 0.01)
     check('labels over 10% wrong (share)', np.mean(e > 0.1), 0.06)
+print('calibration/corrected_bags')
+# decode_cloud corrects what it reads, so on a copy it corrects twice; undo one
+pairs = list(zip(*([b.decode_cloud(data)['xyz'] for _, _, _, data in b.messages(root / folder / 'session_sim_a', {b.CLOUD})]
+                   for folder in ('l2', 'calibration/corrected_bags')), strict=True))
+check('corrected copy differs from the lab\'s own correction, worst (m)',
+      max(np.abs(l2_range.correct(copy, 1 / l2_range.DIVISOR) - own).max() for own, copy in pairs), 1e-5)
 print('FAILED: ' + ', '.join(failed) if failed else 'all checks passed')
 sys.exit(bool(failed))
