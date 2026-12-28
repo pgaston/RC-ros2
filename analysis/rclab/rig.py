@@ -1,16 +1,20 @@
-"""Where the sensors were, from the car's own URDF.
+"""Where the sensors were, from the car's own URDF, one copy kept with each bag.
 
-A bag's notes.yaml names the git commit ("rig") whose
-rc_hardware_control/description/description.urdf.xacro describes the car as it
-was for that bag. That is often a later commit than the recording's, since
-mounts get measured afterwards. "none" is for bags not made on the car.
+recorded.urdf   written by the car's recorder (session_bag.py): the URDF as it was then
+robot.urdf      written here: the one in use for the bag
 
-Bags whose URDFs put the L2 and camera in the same places share a rig id, so a
-commit that changes something else does not call for a new camera calibration."""
+They differ when notes.yaml names another commit ("lab rig"), which is for
+mounts that were measured after the recording, and for bags from before the
+recorder kept the URDF. "none" is for bags not made on the car.
+
+Bags whose URDFs have the same camera and put it and the L2 in the same places
+share a rig id, so other changes to the car do not call for a new camera
+calibration, and a new camera or a moved mount does."""
 import functools
 import hashlib
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -74,28 +78,68 @@ def link_pose(urdf, base, link):
     return pose
 
 
+NOT_KNOWN = {'id': '', 'commit': '', 'what': '', 'camera': '', 'T_base_lidar': None, 'T_base_camera': None}
+
+
+def describe(urdf, commit, what):
+    """The rig in a URDF: its id, the camera's name, and the poses as vectors or None."""
+    try:
+        poses = {name: link_pose(urdf, BASE, link)
+                 for name, link in (('T_base_lidar', LIDAR), ('T_base_camera', CAMERA))}
+        visual = ET.fromstring(urdf).find(f"link[@name='{CAMERA}']/visual")
+    except ET.ParseError as e:
+        raise RigError(f'the URDF of {commit} ({what}) is not readable: {e}') from None
+    poses = {k: None if v is None else [round(x, 6) + 0.0 for x in g.to_vector(v)] for k, v in poses.items()}
+    if poses['T_base_lidar'] is None:
+        raise RigError(f'The URDF of {commit} ({what}) has no {LIDAR} link: '
+                       "it is from before the L2 was put on the car's TF tree (7776db4, 2026-12-09)")
+    # The camera was not named before it was first changed: until then it is the D435.
+    camera = (visual.get('name') if visual is not None else None) or 'D435'
+    digest = hashlib.sha256(json.dumps([camera, poses], sort_keys=True).encode()).hexdigest()
+    return {'id': 'rig-' + digest[:8], 'commit': commit, 'what': what, 'camera': camera, **poses}
+
+
 @functools.lru_cache(maxsize=None)
-def load(commit):
-    """{'id', 'commit', 'what', 'T_base_lidar', 'T_base_camera'} from that commit's URDF.
-    The poses are vectors, or None where the URDF has no such link."""
-    if not commit or commit == 'none':
-        return {'id': commit or '', 'commit': '', 'what': 'not on the car' if commit else '',
-                'T_base_lidar': None, 'T_base_camera': None}
+def at_commit(commit):
+    """(rig, URDF text) of a commit in this checkout."""
     if not _exists(commit):
-        raise RigError(f'rig "{commit}" is not in this git checkout: git fetch may be needed')
+        raise RigError(f'"{commit}" is not in this git checkout: git fetch may be needed')
     with tempfile.NamedTemporaryFile('w', suffix='.urdf.xacro') as f:
         f.write(git('show', f'{commit}:{XACRO}'))
         f.flush()
         run = subprocess.run(['xacro', f.name], capture_output=True, text=True)
     if run.returncode:
         raise RigError(f'xacro cannot read the URDF of {commit}: {run.stderr.strip()}')
-    poses = {}
-    for name, link in (('T_base_lidar', LIDAR), ('T_base_camera', CAMERA)):
-        pose = link_pose(run.stdout, BASE, link)
-        poses[name] = None if pose is None else [round(v, 6) + 0.0 for v in g.to_vector(pose)]
     subject = git('log', '-1', '--format=%cs %s', commit).strip()
-    if poses['T_base_lidar'] is None:
-        raise RigError(f'The URDF of {commit} ({subject}) has no {LIDAR} link: '
-                       'it is from before the L2 was put on the car\'s TF tree (7776db4, 2026-12-09)')
-    digest = hashlib.sha256(json.dumps(poses, sort_keys=True).encode()).hexdigest()
-    return {'id': 'rig-' + digest[:8], 'commit': commit, 'what': subject, **poses}
+    origin = json.dumps({'commit': commit, 'what': subject}).replace('--', '-_')
+    return describe(run.stdout, commit, subject), f'{run.stdout.rstrip()}\n<!-- rccar: {origin} -->\n'
+
+
+def origin_of(text):
+    """The rccar comment at the end of a kept URDF."""
+    found = re.findall(r'<!-- rccar: (\{.*\}) -->', text)
+    return json.loads(found[-1]) if found else {}
+
+
+def of_bag(folder, named):
+    """The rig of a bag, given the commit its notes name, if any. Keeps robot.urdf up to date."""
+    kept, recorded = folder / 'robot.urdf', folder / 'recorded.urdf'
+    if named == 'none':
+        kept.unlink(missing_ok=True)
+        return {**NOT_KNOWN, 'id': 'none', 'what': 'not on the car'}
+    if named:
+        text = kept.read_text() if kept.exists() else ''
+        origin = origin_of(text)
+        if origin.get('commit') == named:   # needs no git, so a rebased-away commit does no harm
+            return describe(text, named, origin.get('what', ''))
+        rig, text = at_commit(named)
+    elif recorded.exists():
+        text = recorded.read_text()
+        origin = origin_of(text)
+        rig = describe(text, origin.get('commit', ''), 'as recorded' + (
+            ', with uncommitted changes' if origin.get('uncommitted') else ''))
+    else:
+        return NOT_KNOWN
+    if not kept.exists() or kept.read_text() != text:
+        kept.write_text(text)
+    return rig

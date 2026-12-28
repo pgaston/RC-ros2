@@ -15,6 +15,7 @@ from rclpy.serialization import serialize_message
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import CameraInfo, CompressedImage, Imu, PointCloud2, PointField
 
+from rc_hardware_control.urdf_snapshot import snapshot
 from rclab import geometry as g
 from rclab import rig as rig_module
 
@@ -137,15 +138,17 @@ def write(folder, rig, truth, radius=1.9, sign=1, seed=0):
 
 def main(root):
     commit = rig_module.resolve('HEAD')
-    rig = rig_module.load(commit)
+    rig, _ = rig_module.at_commit(commit)
     root.mkdir(parents=True)
     # The camera a little off its tape measurements, as a real one would be
     truth = g.guess_camera(rig) @ g.transform(Rotation.from_euler('xyz', [6, 2, -1], degrees=True), [0.02, -0.01, 0.01])
     (root / 'truth.json').write_text(json.dumps({'results': {'T_lidar_camera': g.to_vector(truth)}}))
     for name, radius, sign, seed in (('session_sim_a', 1.9, 1, 0), ('session_sim_b', 1.5, 1, 1)):
         write(root / 'l2' / name, rig, truth, radius, sign, seed)
+        if name.endswith('a'):   # as the car's recorder leaves it; the other names its commit
+            (root / 'l2' / name / 'recorded.urdf').write_text(snapshot())
         (root / 'l2' / name / 'notes.yaml').write_text(
-            f'what: simulated lap\nrig: "{commit}"\nlevel_start: yes\nevents:\n- {{t: {PARKED}, note: starts driving}}\n')
+            f'what: simulated lap\n' + (f'rig: "{commit}"\n' if name.endswith('b') else '') + f'level_start: yes\nevents:\n- {{t: {PARKED}, note: starts driving}}\n')
 
 
 if __name__ == '__main__':

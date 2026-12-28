@@ -1,5 +1,5 @@
 """Session bag through its real recorder: killed, it is reported and comes back
-in a new MCAP bag; Ctrl-C closes the bag. Needs rclpy (the Isaac image).
+in a new MCAP bag; Ctrl-C closes the bag. Each bag has the URDF with it. Needs rclpy (the Isaac image).
 """
 import os
 import pathlib
@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -67,6 +68,11 @@ def test_a_killed_recorder_is_reported_and_restarted(tmp_path):
         wait(lambda: len(recorded()) == 2, 'a second bag to hold messages')
         assert statuses[-1].startswith('recording: ')
         assert recorder_pids(tmp_path) != [pid]
+        wait(lambda: len(list(tmp_path.glob('session_*/recorded.urdf'))) == 2, 'the URDF in both bags')
+        for urdf in tmp_path.glob('session_*/recorded.urdf'):
+            links = {link.get('name') for link in ET.parse(urdf).getroot().findall('link')}
+            assert {'base_footprint', 'unilidar_lidar', 'camera_link'} <= links
+            assert '<!-- rccar: {"commit": "' in urdf.read_text()
 
         proc.send_signal(signal.SIGINT)
         proc.wait(timeout=8)

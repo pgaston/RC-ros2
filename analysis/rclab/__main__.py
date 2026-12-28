@@ -57,27 +57,38 @@ def sync(root):
 
 
 def set_rig(root, bags, ref):
-    commit = 'none' if ref == 'none' else rig.resolve(ref)
-    known = rig.load(commit)
+    commit = {'none': 'none', 'recorded': ''}.get(ref) if ref in ('none', 'recorded') else rig.resolve(ref)
     for bag in bags:
+        if ref == 'recorded' and not (root / bag / 'recorded.urdf').exists():
+            raise SystemExit(f'{bag} was recorded without its URDF: name a commit instead')
+        known = rig.of_bag(root / bag, commit)
         path = root / bag / 'notes.yaml'
         text = path.read_text()
-        line = f'rig: "{commit}"' + (f'   # {known["what"]}' if known['commit'] else '')
+        line = f'rig: "{commit}"' + (f'   # {known["what"]}' if commit and known['commit'] else '')
         # a function, so that nothing in the commit's title is taken as a group reference
         text, n = re.subn(r'(?m)^rig:.*$', lambda _: line, text, count=1)
         path.write_text(text if n else text.rstrip('\n') + '\n' + line + '\n')
-        print(f'{bag}: {known["id"]}  {commit}  {known["what"]}')
+        print(f'{bag}: {known["id"]}  {known["camera"]}  {known["commit"]}  {known["what"]}')
 
 
-def set_calibration(root, ref, vector, source, details):
-    known = rig.load(rig.resolve(ref))
+def named_rig(root, name):
+    """The rig of a bag, or of a commit, branch or tag."""
+    bags = [r['bag'] for r in db.query(root, 'SELECT bag FROM bags')] if (root / 'lab.db').exists() else []
+    if any(name in b for b in bags):
+        return db.bag_info(root, find_bags(root, [name])[0])[2]
+    return rig.at_commit(rig.resolve(name))[0]
+
+
+def set_calibration(root, known, vector, source, details):
+    if not known['T_base_lidar']:
+        raise SystemExit('that bag was not made on the car')
     folder = root / 'calibration'
     folder.mkdir(exist_ok=True)
     (folder / f"{known['id']}.json").write_text(json.dumps(
         {'T_lidar_camera': vector, 'source': source, 'created': db.now(), 'rig': known, **details}, indent=1))
     base = g.lidar_mount(known) @ g.from_vector(vector)
     down = math.degrees(math.asin(max(-1.0, min(1.0, -base[2, 2]))))
-    print(f"saved for {known['id']} ({known['commit']} {known['what']})\n"
+    print(f"saved for {known['id']}: {known['camera']}, {known['commit']} {known['what']}\n"
           f'  puts the camera {base[0, 3]:.3f} m forward, {base[1, 3]:+.3f} m left, {base[2, 3]:.3f} m up, '
           f'looking {down:.1f} deg down: check that against the car')
 
@@ -111,12 +122,12 @@ def main():
     c.add_argument('--max-turn', type=float, default=40.0, help='skip pictures while turning faster, deg/s')
     c.add_argument('--max-depth', type=float, default=20.0, help='metres')
     c.add_argument('--allow-guess', action='store_true', help='use an uncalibrated camera pose')
-    c = add('rig', "say which commit's URDF has the sensor mounts as they were for these bags", '+')
-    c.add_argument('ref', help='commit, branch or tag; none for a bag not made on the car')
+    c = add('rig', "use another commit's URDF for these bags than the one recorded with them", '+')
+    c.add_argument('ref', help='commit, branch or tag; recorded for the one kept with the bag; none if not made on the car')
     c = add('calib-guess', "camera pose from a commit's URDF, for a first look")
-    c.add_argument('ref')
+    c.add_argument('ref', help='a bag, or a commit, branch or tag')
     c = add('calib-import', 'camera pose from direct_visual_lidar_calibration')
-    c.add_argument('ref', help='commit whose URDF has the mounts as they were')
+    c.add_argument('ref', help='a bag made with these mounts and camera, or a commit, branch or tag')
     c.add_argument('file', type=pathlib.Path, help='its calib.json')
     c = add('view', 'open a drive in the 3D viewer', 1)
     c.add_argument('--save', help='write an .rrd file instead')
@@ -154,21 +165,21 @@ def main():
         os.execvp('datasette', ['datasette', 'serve', '--immutable', str(root / 'lab.db'), '--port', str(a.port), '-o'])
     if a.command in ('calib-guess', 'calib-import'):
         root.mkdir(parents=True, exist_ok=True)
+        known = named_rig(root, a.ref)
         if a.command == 'calib-guess':
-            known = rig.load(rig.resolve(a.ref))
             t = g.guess_camera(known)
             if t is None:
                 raise SystemExit(f'the URDF of {a.ref} has no {rig.CAMERA}')
             _, old = g.load_calibration(root, known['id'])
             if old and old['source'] != 'guess':
                 raise SystemExit(f"{known['id']} is already calibrated; a guess would replace it")
-            set_calibration(root, a.ref, g.to_vector(t), 'guess', {})
+            set_calibration(root, known, g.to_vector(t), 'guess', {})
         else:
             record = json.loads(a.file.expanduser().read_text())
             vector = (record.get('results') or {}).get('T_lidar_camera') or record.get('T_lidar_camera')
             if not vector:
                 raise SystemExit(f'{a.file} has no results/T_lidar_camera: has "calibrate" been run and saved?')
-            set_calibration(root, a.ref, vector, 'direct_visual_lidar_calibration',
+            set_calibration(root, known, vector, 'direct_visual_lidar_calibration',
                             {'file': str(a.file), 'camera': record.get('camera')})
         db.rebuild(root)
         return

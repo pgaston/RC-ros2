@@ -97,10 +97,17 @@ def camera_model(folder):
     else:
         raise SystemExit(f'{folder} has no {b.CAMERA_INFO}: was the camera recorded?')
     k, d = np.array(info['k']).reshape(3, 3), np.array(info['d'])
+    if k[0, 0] <= 0:   # what a driver publishes for a camera nobody has calibrated
+        raise SystemExit(f'{folder}: camera_info is empty, so the lens is not calibrated. A RealSense brings its own '
+                         'calibration; other cameras need one made with a checkerboard (camera_calibration).')
     if np.any(np.abs(d) > 1e-9):
-        if info['model'] not in ('plumb_bob', 'rational_polynomial'):
+        size = (info['width'], info['height'])
+        if info['model'] in ('plumb_bob', 'rational_polynomial'):
+            maps = cv2.initUndistortRectifyMap(k, d, None, k, size, cv2.CV_16SC2)
+        elif info['model'] in ('equidistant', 'fisheye'):   # wide lenses
+            maps = cv2.fisheye.initUndistortRectifyMap(k, d[:4], np.eye(3), k, size, cv2.CV_16SC2)
+        else:
             raise SystemExit(f"lens model {info['model']} with non-zero coefficients is not supported")
-        maps = cv2.initUndistortRectifyMap(k, d, None, k, (info['width'], info['height']), cv2.CV_16SC2)
 
         def undistort(image):
             return cv2.remap(image, *maps, cv2.INTER_LINEAR)

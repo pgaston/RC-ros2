@@ -20,7 +20,7 @@ kind: ""            # drive | parked | handheld | calibration | test
 place: ""           # e.g. barn, patio, living room
 surface: ""         # e.g. concrete, grass, rug
 conditions: ""      # light, weather, people or things moving
-rig: ""             # commit whose URDF has the mounts as they were: "lab rig BAG [REF]"; none = not on the car
+rig: ""             # leave empty to use the URDF recorded with the bag; "lab rig BAG REF" sets another; none = not on the car
 l2_power_cycle: ""  # yes | no: L2 power-cycled since the previous bag?
 level_start: ""     # yes | no: parked still on level floor at the start?
 loop_closed: ""     # yes | no: ended where it started?

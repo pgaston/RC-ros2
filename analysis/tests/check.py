@@ -14,7 +14,7 @@ from rclab.cloud import read_ply  # noqa: E402
 
 root = pathlib.Path(sys.argv[1])
 truth = g.from_vector(json.loads((root / 'truth.json').read_text())['results']['T_lidar_camera'])
-rig = rig_module.load(rig_module.resolve('HEAD'))
+rig = rig_module.at_commit(rig_module.resolve('HEAD'))[0]
 failed = []
 
 

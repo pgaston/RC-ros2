@@ -16,7 +16,7 @@ command -v docker >/dev/null || fail "Docker is not installed" "https://docs.doc
 docker ps >/dev/null 2>&1 || fail "you cannot run docker" "sudo usermod -aG docker $USER, then log out and in"
 git lfs version >/dev/null 2>&1 || fail "git-lfs is not installed" "sudo apt install git-lfs && git lfs install && git lfs pull"
 command -v envsubst >/dev/null || fail "envsubst is missing, which run_dev.sh uses" "sudo apt install gettext-base"
-nvidia-smi >/dev/null 2>&1 || fail "no working NVIDIA driver, which NVIDIA's image needs" "sudo ubuntu-drivers install, then reboot"
+nvidia-smi >/dev/null 2>&1 || fail "no working NVIDIA driver, which NVIDIA's image needs" "Ubuntu: sudo ubuntu-drivers install; Pop!_OS: sudo apt install system76-driver-nvidia; then reboot"
 docker info --format '{{json .Runtimes}}' | grep -q '"nvidia"' || fail "Docker has no NVIDIA runtime" \
     "https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" \
     "then: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"

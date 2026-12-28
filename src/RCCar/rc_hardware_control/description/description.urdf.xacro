@@ -208,8 +208,10 @@
   <link name="steering_link"/>
   <link name="traction_link"/>
 
+  <!-- The visual's name says which camera is fitted. Change it with the camera: bag
+       analysis (analysis/) then asks for a new calibration even if the mount is the same. -->
   <link name="camera_link">
-    <visual>
+    <visual name="D435">
       <origin xyz="-0.0125 0 0"/>   <!-- the lens is at the front face -->
       <geometry><box size="0.025 0.09 0.025"/></geometry>
       <material name="blue"><color rgba="0.2 0.2 0.8 1"/></material>

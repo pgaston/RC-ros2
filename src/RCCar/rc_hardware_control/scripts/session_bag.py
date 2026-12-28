@@ -11,10 +11,15 @@ Publishes '<state>: <reason>' on status_topic (std_msgs/String, transient local
 with depth 1), one message per change. States: recording (the reason is the
 bag's path), restarting. 'recording' means the recorder process is running.
 
+Each bag's folder also gets recorded.urdf, the car's URDF as it was when this
+started (urdf_snapshot.py), so the bag says where its sensors were. Without it
+the bag is recorded all the same, and the log says why.
+
 Parameters: topics, output_dir, storage_config ('' for none), status_topic,
 restart_delay_s, max_restart_delay_s.
 """
 import os
+import subprocess
 import time
 
 import rclpy
@@ -24,6 +29,7 @@ from rclpy.qos import QoSDurabilityPolicy, QoSProfile
 from std_msgs.msg import String
 
 from rc_hardware_control.supervised_process import SupervisedProcess
+from rc_hardware_control.urdf_snapshot import snapshot
 
 # Launch escalates to SIGTERM 5 s after Ctrl-C; the recorder gets SIGKILL before that.
 SHUTDOWN_TIMEOUT_S = 4.0
@@ -44,6 +50,12 @@ class SessionBag(Node):
         self._status = self.create_publisher(
             String, status_topic, QoSProfile(depth=1, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL))
         self._process = None
+        try:
+            self._urdf = snapshot()
+        except (OSError, subprocess.SubprocessError) as e:
+            self._urdf = None
+            self.get_logger().error(f'the bags will not have the URDF with them: {e}')
+        self._urdf_for = None   # the bag still to be given it
         self._start_at = time.monotonic()
         self._started_at = 0.0
         self._tick()
@@ -71,10 +83,23 @@ class SessionBag(Node):
             return
         self._process = process
         self._started_at = now
+        self._urdf_for = path if self._urdf else None
         self._report(f'recording: {path}')
+
+    def _keep_urdf(self):
+        """Once the recorder has made its folder: it refuses one that exists."""
+        if self._urdf_for is None or not os.path.isdir(self._urdf_for):
+            return
+        path, self._urdf_for = os.path.join(self._urdf_for, 'recorded.urdf'), None
+        try:
+            with open(path, 'w') as f:
+                f.write(self._urdf)
+        except OSError as e:
+            self.get_logger().error(f'the URDF is not with this bag: {e}')
 
     def _tick(self):
         now = time.monotonic()
+        self._keep_urdf()
         if self._process is None:
             if now >= self._start_at:
                 self._start(now)

@@ -13,7 +13,7 @@ import yaml
 from . import describe, rig
 
 SCHEMA = """
-CREATE TABLE rigs (rig_id TEXT PRIMARY KEY, commits TEXT, what TEXT, calibrated TEXT, T_base_lidar TEXT, T_base_camera TEXT);
+CREATE TABLE rigs (rig_id TEXT PRIMARY KEY, commits TEXT, what TEXT, camera TEXT, calibrated TEXT, T_base_lidar TEXT, T_base_camera TEXT);
 CREATE TABLE bags (
   bag TEXT PRIMARY KEY, start_local TEXT, start_utc TEXT, duration_s REAL, size_mb REAL,
   what TEXT, kind TEXT, place TEXT, surface TEXT, conditions TEXT, rig TEXT,
@@ -73,10 +73,11 @@ def bag_info(root, bag):
     """(auto, notes, rig), for a step that needs to know the rig."""
     folder = root / bag
     notes = load_yaml(folder / 'notes.yaml')
-    if not rig_name(notes):
-        raise SystemExit(f'{bag} has no rig yet: "lab rig {bag} REF" names the commit whose URDF has the mounts as '
+    known = rig.of_bag(folder, rig_name(notes))
+    if not known['id']:
+        raise SystemExit(f'{bag} has no URDF with it: "lab rig {bag} REF" names the commit whose URDF has the mounts as '
                          'they were for it (none if it was not made on the car)')
-    return load_yaml(folder / 'auto.yaml'), notes, rig.load(rig_name(notes))
+    return load_yaml(folder / 'auto.yaml'), notes, known
 
 
 def derived(root, bag, kind):
@@ -132,10 +133,10 @@ def rebuild(root, force=False):
         bag = str(folder.relative_to(root))
         auto, notes = load_yaml(folder / 'auto.yaml'), load_yaml(folder / 'notes.yaml')
         try:
-            known = rig.load(rig_name(notes))
+            known = rig.of_bag(folder, rig_name(notes))
         except SystemExit as e:
             print(f'WARNING {bag}: {e}', file=sys.stderr)
-            known = rig.load('')
+            known = rig.NOT_KNOWN
         if known['T_base_lidar']:
             seen.setdefault(known['id'], []).append(known)
         insert('bags', {**auto, **notes, 'bag': bag, 'rig_id': known['id'],

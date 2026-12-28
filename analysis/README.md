@@ -24,17 +24,29 @@ Bags and everything made from them live in `~/rccar-bags` on the PC (`RCCAR_DATA
 ## Every session
 
     analysis/lab sync                      # copy new bags (set analysis/lab.yaml first), catalog them
-    analysis/lab rig 20261228-0843 05349cd # which commit's URDF has the mounts as they were
+    analysis/lab rig 20261228-0843 05349cd # only for bags recorded without their URDF
     analysis/lab odom 20261228-0843        # the car's path; any part of the name that matches one bag
     analysis/lab map 20261228-0843         # the 3D cloud
     analysis/lab view 20261228-0843 --save /data/view.rrd
     analysis/lab list
 
-**The rig** is a git commit, tag or branch. It is often later than the recording, because mounts get
-measured afterwards: name the commit where the URDF matches how the car was, not the one it ran.
-Tagging each mount change (`git tag rig-20261228 05349cd`) makes them easy to name. `none` is for
-bags not made on the car. The /tf_static in a bag is not used. Commits whose URDFs place the L2 and
-camera alike share a rig id, so other changes to the car do not ask for a new calibration.
+**Every bag carries its URDF.** The car's recorder writes `recorded.urdf` into each bag's folder (the
+Jetson needs this branch's `session_bag.py`), and the lab uses it. So the mounts and camera can change
+without touching what older bags say. The /tf_static in a bag is not used.
+
+`lab rig BAG REF` uses the URDF of another commit, branch or tag instead: for bags from before the
+recorder did this, and for mounts measured after the recording. It is copied to `robot.urdf`, the one in
+use, beside the bag. `lab rig BAG recorded` goes back; `none` is for bags not made on the car.
+
+When the L2, the camera or their mounts change:
+
+1. Measure, edit `description.urdf.xacro` and commit, all before recording.
+2. For a new camera, also change the name in `<visual name="D435">` under `camera_link`.
+3. Record a calibration bag (below). Bags with the same camera and mounts share a rig id in `lab list`;
+   a new id has no calibration until it is given one.
+
+A camera other than the RealSense must publish the same topics (`/camera/color/image_raw/compressed`,
+`/camera/color/camera_info`) and needs its lens calibrated first (ROS `camera_calibration`, a checkerboard).
 
 `lab odom` needs the car parked on level floor for 3 s near the start of the bag: that is how it
 measures the L2 IMU's error for that power-up. It stops at a lidar gap or a jump and says so.
@@ -62,8 +74,8 @@ Needed for colour and depth labels, again whenever the ball head moves.
        ros2 run direct_visual_lidar_calibration initial_guess_manual /work   # pick matching points, Save
        ros2 run direct_visual_lidar_calibration calibrate /work
 
-3. `analysis/lab calib-import 05349cd /data/calibration/work/calib.json`, and compare the camera
-   position it prints with the car. `lab calib-guess REF` takes it from the URDF, for a first look only.
+3. `analysis/lab calib-import CALIBRATION_BAG /data/calibration/work/calib.json`, and compare the camera
+   position it prints with the car. `lab calib-guess BAG` takes it from the URDF, for a first look only.
 
 ## Depth training
 
