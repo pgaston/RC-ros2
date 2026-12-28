@@ -143,7 +143,9 @@ source install/setup.bash
 #   healthy (e.g. 'stale: L2 link down: no carrier on enP8p1s0'). Point-LIO is built once:
 #   scripts/fetch_point_lio.sh, rebuild the image for pcl_ros, then
 #   colcon build --packages-select point_lio --cmake-args -DCMAKE_BUILD_TYPE=Release
-#   (lio:=false: the driver alone). odom -> base_footprint and /odom at 12 Hz, ~25% of a core.
+#   (lio:=false: the driver alone). Start with the car parked on level floor: l2_imu_leveler.py
+#   takes ~4 s to correct the L2's IMU from the floor (its error changes at each power-up), and
+#   there is no odometry until its log says 'levelled'. If not, it logs why. odom -> base_footprint and /odom at 12 Hz, ~25% of a core.
 #   Vizanti http://<car>:5000 shows the last 2 s of the L2 cloud top-down (cloud_accumulator.py,
 #   2 Hz, 0.1 m voxels; Vizanti has no decay of its own), a colour preview and the perception
 #   status with RESET; if it shows an old layout, Settings > Reset Layout to default. Fixed frame

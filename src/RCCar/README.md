@@ -23,7 +23,7 @@ rc_hardware_control/
   config/disable_shm.xml               FastDDS profile used inside the container
   behavior_trees/navigate_to_pose_car_like.xml   Recovery: reverse, pause, replan; three then abort
   launch/rccarauto.launch.py           the full stack
-  launch/perception.launch.py          Perception bring-up: the L2 driver, Point-LIO, lio_odometry.py
+  launch/perception.launch.py          Perception bring-up: the L2 driver, l2_imu_leveler.py, Point-LIO, lio_odometry.py
   launch/sensors.launch.py             everything but motor control: watchdog, camera, Vizanti, Nav2 on request
   test/test_perception_launch.py       the Perception bring-up interface, under colcon test
   test/test_vehicle_geometry.py        every value derived from the xacro's Vehicle geometry

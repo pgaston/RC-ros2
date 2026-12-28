@@ -26,7 +26,7 @@ def module():
 
 def context(**configurations):
     ctx = LaunchContext()
-    ctx.launch_configurations.update({'lio': 'true', **configurations})
+    ctx.launch_configurations.update({'lio': 'true', 'level_imu': 'true', **configurations})
     return ctx
 
 
@@ -51,9 +51,9 @@ def test_lio_runs_point_lio_off_the_tree_and_the_odometry_relay(module, monkeypa
     monkeypatch.setattr(module, 'get_package_prefix', lambda package: '/somewhere')
     actions = module.lio_actions(context())
     nodes = [a for a in actions if isinstance(a, Node)]
-    assert [n.node_executable for n in nodes] == ['pointlio_mapping', 'lio_odometry.py']
+    assert [n.node_executable for n in nodes] == ['l2_imu_leveler.py', 'pointlio_mapping', 'lio_odometry.py']
     remaps = [tuple(perform_substitutions(LaunchContext(), list(p)) for p in r)
-              for r in nodes[0]._Node__remappings]
+              for r in nodes[1]._Node__remappings]
     assert ('/tf', '/point_lio/tf') in remaps
     assert module.point_lio_parameters()['pcd_save.pcd_save_en'] is False   # else it writes into the source tree
 
@@ -62,7 +62,15 @@ def test_a_dead_node_ends_the_bring_up(module, monkeypatch):
     # The watchdog restarts the whole bring-up when its process exits.
     monkeypatch.setattr(module, 'get_package_prefix', lambda package: '/somewhere')
     actions = module.lio_actions(context())
-    assert len([a for a in actions if isinstance(a, RegisterEventHandler)]) == 2
+    assert len([a for a in actions if isinstance(a, RegisterEventHandler)]) == 3
+
+
+def test_point_lio_gets_the_leveled_imu_unless_told_otherwise(module, monkeypatch):
+    monkeypatch.setattr(module, 'get_package_prefix', lambda package: '/somewhere')
+    assert module.point_lio_parameters()['common.imu_topic'] == '/unilidar/imu_leveled'
+    assert module.point_lio_parameters(level_imu=False)['common.imu_topic'] == '/unilidar/imu'
+    nodes = [a for a in module.lio_actions(context(level_imu='false')) if isinstance(a, Node)]
+    assert [n.node_executable for n in nodes] == ['pointlio_mapping', 'lio_odometry.py']
 
 
 def test_lio_false_is_the_driver_alone(module):

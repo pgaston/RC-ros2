@@ -30,6 +30,7 @@ install(
     scripts/cmd_vel_logger.py
     scripts/goal_pose_relay.py
     scripts/kill_after.sh
+    scripts/l2_imu_leveler.py
     scripts/lio_odometry.py
     scripts/perception_watchdog.py
     scripts/send_goal.py
@@ -76,6 +77,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_low_battery_policy test/test_low_battery_policy.py)
   # odom -> base_footprint from Point-LIO's IMU pose; pure numpy.
   ament_add_pytest_test(test_lio_odometry test/test_lio_odometry.py)
+  # The L2 IMU's startup offset from the floor; pure numpy.
+  ament_add_pytest_test(test_imu_leveling test/test_imu_leveling.py)
+  ament_add_pytest_test(test_l2_imu_leveler_node test/test_l2_imu_leveler_node.py TIMEOUT 120)
   # The decayed L2 cloud for Vizanti; pure numpy.
   ament_add_pytest_test(test_cloud_accumulator test/test_cloud_accumulator.py)
   # Without motor control: the L2 bring-up under the watchdog, camera, UI, Nav2.

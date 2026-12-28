@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Perception bring-up, v3 (#59): the L2 driver, Point-LIO and lio_odometry.py.
+"""Perception bring-up, v3 (#59): the L2 driver, l2_imu_leveler.py, Point-LIO and
+lio_odometry.py.
 
     odom -> base_footprint and /odom from the L2 cloud and IMU (Point-LIO, #56)
     the L2 fixed to base_link by the URDF (Vehicle geometry, #57)
@@ -8,6 +9,10 @@ Interface (launch arguments):
   transport     ethernet (default) or serial; passed to l2_test.launch.py, as
                 are lidar_ip, local_ip, serial_port and range_max
   lio           false runs the driver alone: no odometry
+  level_imu     false gives Point-LIO the L2's raw IMU. By default
+                l2_imu_leveler.py corrects it from the floor first, which needs
+                the car parked on level floor for a few seconds at each start;
+                there is no odometry, and the car is held, until it has.
 
 Run by the perception watchdog (rccarauto.launch.py, sensors.launch.py), which
 holds the car while its streams are stale and restarts it when it stalls or
@@ -44,10 +49,11 @@ def is_true(value):
     return str(value).lower() in ('true', '1')
 
 
-def point_lio_parameters():
+def point_lio_parameters(level_imu=True):
     """Overrides on the package's own unilidar_l2.yaml: its launch file's
     values, frames of its own, and nothing written into the source tree."""
     return {
+        'common.imu_topic': '/unilidar/imu_leveled' if level_imu else '/unilidar/imu',
         'use_imu_as_input': False,
         'prop_at_freq_of_imu': True,
         'check_satu': True,
@@ -85,7 +91,14 @@ def lio_actions(context):
         return []
     if not point_lio_built():
         return [LogInfo(msg=f'No odometry: {POINT_LIO} is not built (scripts/fetch_point_lio.sh).')]
-    nodes = [
+    level_imu = is_true(LaunchConfiguration('level_imu').perform(context))
+    leveler = [Node(
+        package='rc_hardware_control',
+        executable='l2_imu_leveler.py',
+        name='l2_imu_leveler',
+        output='screen',
+    )] if level_imu else []
+    nodes = leveler + [
         Node(
             package=POINT_LIO,
             executable='pointlio_mapping',
@@ -94,7 +107,7 @@ def lio_actions(context):
             remappings=[('/tf', '/point_lio/tf')],
             parameters=[
                 PathJoinSubstitution([FindPackageShare(POINT_LIO), 'config', 'unilidar_l2.yaml']),
-                point_lio_parameters(),
+                point_lio_parameters(level_imu),
             ],
         ),
         Node(
@@ -120,6 +133,8 @@ def generate_launch_description():
     args = [DeclareLaunchArgument(name, default_value=value) for name, value in L2_ARGUMENTS.items()]
     args.append(DeclareLaunchArgument('lio', default_value='true',
                                       description='false: the L2 driver alone, no odometry'))
+    args.append(DeclareLaunchArgument('level_imu', default_value='true',
+                                      description="false: Point-LIO gets the L2's raw IMU"))
 
     # The driver, fixed to the car: its attitude TF off /tf, the mount from the URDF.
     driver = IncludeLaunchDescription(
