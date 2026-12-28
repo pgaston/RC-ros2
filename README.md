@@ -143,7 +143,9 @@ source install/setup.bash
 #   healthy (e.g. 'stale: L2 link down: no carrier on enP8p1s0'). Point-LIO is built once:
 #   scripts/fetch_point_lio.sh, rebuild the image for pcl_ros, then
 #   colcon build --packages-select point_lio --cmake-args -DCMAKE_BUILD_TYPE=Release
-#   (lio:=false: the driver alone). odom -> base_footprint and /odom at 12 Hz, ~25% of a core.
+#   (lio:=false: the driver alone). Start with the car parked on level floor: l2_imu_leveler.py
+#   takes ~4 s to correct the L2's IMU from the floor (its error changes at each power-up), and
+#   there is no odometry until its log says 'levelled'. If not, it logs why. odom -> base_footprint and /odom at 12 Hz, ~25% of a core.
 #   Vizanti http://<car>:5000 shows the last 2 s of the L2 cloud top-down (cloud_accumulator.py,
 #   2 Hz, 0.1 m voxels; Vizanti has no decay of its own), a colour preview and the perception
 #   status with RESET; if it shows an old layout, Settings > Reset Layout to default. Fixed frame
@@ -247,7 +249,7 @@ rs-enumerate-devices -v
 # priority 100, power save off) with a static 192.168.8.100, gateway and DNS 192.168.8.1.
 # The router's DHCP pool starts at .150, so .100 never clashes; no reservation needed.
 # Ethernet (enP8p1s0) is not used for networking; the L2 lidar bench test uses it (192.168.1.2).
-# The GL.iNet's address on Tomato (its WAN side) is 192.168.86.40 (2026-11-25), a DHCP
+# The GL.iNet's address on Tomato (its WAN side) is 192.168.86.36 (2026-12-28), a DHCP
 # lease from Tomato: reserve it in Tomato's admin page, or update the lines below if it
 # changes. The laptop is on Tomato, so it reaches the Jetson only through the router's
 # forwards: 2222 -> 192.168.8.100:22 and 8765 -> 192.168.8.100:8765.
@@ -256,10 +258,10 @@ rs-enumerate-devices -v
 # Fallback: if rccar-net is out of range the Jetson joins Tomato directly (priority 0,
 # DHCP address from the house router); then ssh/Foxglove go straight to that address.
 #   on rccar-net (router's LAN):    ssh pg@192.168.8.100
-#   from Tomato (router's WAN):     ssh -p 2222 pg@192.168.86.40
+#   from Tomato (router's WAN):     ssh -p 2222 pg@192.168.86.36
 # VS Code Remote-SSH (F1 - Remote-SSH: Open configuration), ~/.ssh/config:
 #   Host rc-car
-#     HostName 192.168.86.40
+#     HostName 192.168.86.36
 #     Port 2222
 #     User pg
 # Foxglove: off by default; the full launch runs it with foxglove:=true.
@@ -268,12 +270,12 @@ rs-enumerate-devices -v
 # The router forwards its port 8765 to 192.168.8.100:8765. The Jetson's firewall must
 # allow it once:  sudo ufw allow 8765/tcp
 #   on rccar-net (router's LAN):    ws://192.168.8.100:8765
-#   from Tomato (router's WAN):     ws://192.168.86.40:8765
+#   from Tomato (router's WAN):     ws://192.168.86.36:8765
 #   In Foxglove: Open connection -> Foxglove WebSocket. After the bridge restarts,
 #   Foxglove shows "no data source" until the connection is opened again.
 #   Anyone who reaches 8765 can drive the car (/cmd_vel_teleop). On a network you don't
 #   trust, drop that forward and tunnel through the ssh forward instead:
-ssh -p 2222 -N -L 8765:localhost:8765 pg@192.168.86.40
+ssh -p 2222 -N -L 8765:localhost:8765 pg@192.168.86.36
 #   then open ws://localhost:8765 in Foxglove (or forward 8765 in VS Code's Ports tab).
 #   The tunnel shares the ssh connection, so heavy Foxglove traffic lags the terminal too.
 #   Camera view: an Image panel on /camera_preview/image/compressed (5 Hz, 424 px wide,
@@ -288,10 +290,10 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 # rosbridge (browser UIs such as Vizanti, #32/#33): the full launch starts rosbridge_websocket
 # on 0.0.0.0:9090 and rosapi beside foxglove_bridge. Same open-port rules as 8765:
 #   sudo ufw allow 9090/tcp      and forward the router's 9090 to 192.168.8.100:9090
-#   on rccar-net: ws://192.168.8.100:9090     from Tomato: ws://192.168.86.40:9090
+#   on rccar-net: ws://192.168.8.100:9090     from Tomato: ws://192.168.86.36:9090
 #   Anyone who reaches 9090 can drive the car too (/cmd_vel_teleop). Its topics_glob passes
 #   the 2D grid, not the mesh or full-rate images. Quick check from any machine:
-#   npx wscat -c ws://192.168.86.40:9090  then send
+#   npx wscat -c ws://192.168.86.36:9090  then send
 #   {"op":"call_service","service":"/rosapi/topics","args":{}}
 #   rosbridge passes no actions, so a Goal only goes through the Goal relay.
 # Vizanti, the iPad UI (#33). Once, on the host:  scripts/fetch_vizanti.sh
@@ -300,9 +302,9 @@ ssh -N -L 8766:localhost:8766 pg@192.168.8.100    # on the laptop; then ws://loc
 #   The full launch starts it (ui:=false leaves it out, and it is skipped if Vizanti is not built).
 #   To restart only the UI: full launch with ui:=false, then ros2 launch rc_hardware_control ui.launch.py
 #   sudo ufw allow 5000/tcp   and forward 5000 (and 9090, with the same number) like 8765
-#   On the iPad: http://192.168.8.100:5000  (from Tomato: http://192.168.86.40:5000)
+#   On the iPad: http://192.168.8.100:5000  (from Tomato: http://192.168.86.36:5000)
 #   From a laptop on Tomato, with no new open port: the VS Code Ports tab (5000 and 9090), or
-#     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.40
+#     ssh -p 2222 -N -L 5000:localhost:5000 -L 9090:localhost:9090 pg@192.168.86.36
 #   then http://localhost:5000. The page always asks for 9090, so keep the numbers.
 #   Goal: touch the Goal icon, then tap the map. STOP cancels the Goal, and does not outrank a
 #   joystick being held. RESET releases the watchdog's latch (#25): check the car first.
