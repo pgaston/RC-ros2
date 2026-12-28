@@ -1,0 +1,27 @@
+# The desktop (x86_64) image: bag analysis with the car's own packages and URDF.
+# start_desktop.sh builds it on NVIDIA's x86_64 ros2_humble image, which already
+# has Nav2, rosbag2 with MCAP, OpenCV, PyTorch and rviz2. The car's image is
+# Dockerfile.rccarauto; nothing here changes it.
+ARG BASE_IMAGE=ubuntu:22.04
+FROM ${BASE_IMAGE}
+
+# What the car's packages and Point-LIO need to build and to expand the URDF.
+RUN apt-get update && apt-get install -y \
+    libi2c-dev \
+    libpcl-dev \
+    ros-humble-joint-state-publisher \
+    ros-humble-pcl-conversions \
+    ros-humble-pcl-ros \
+    ros-humble-robot-state-publisher \
+    ros-humble-ros2-control \
+    ros-humble-ros2-controllers \
+    ros-humble-xacro \
+    rsync
+
+# numpy below 2 is what the base image, its OpenCV and ROS Humble are built for.
+RUN python3 -m pip install \
+    "numpy>=1.24.4,<2" \
+    "mcap>=1.2" \
+    "rerun-sdk>=0.23" \
+    "datasette<1" \
+    "transformers>=4.45,<5"

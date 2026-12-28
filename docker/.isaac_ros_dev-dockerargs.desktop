@@ -1,0 +1,11 @@
+# start_desktop.sh's docker arguments: no Jetson GPIO or I2C, which docker would refuse to start without.
+-v $HOME/.ssh:/home/admin/.ssh
+-v $HOME/.gitconfig:/home/admin/.gitconfig:ro
+-v /etc/timezone:/etc/timezone:ro
+-v $ISAAC_ROS_WS/runs:/home/admin/.ros
+-v $RCCAR_DATA:/data
+-v $HOME/.cache/huggingface:/home/admin/.cache/huggingface
+--gpus all
+--env RCCAR_DATA=/data
+--env ROS_LOCALHOST_ONLY=0
+--env FASTRTPS_DEFAULT_PROFILES_FILE=/workspaces/isaac_ros-dev/src/RCCar/rc_hardware_control/config/disable_shm.xml

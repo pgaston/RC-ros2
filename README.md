@@ -225,6 +225,10 @@ ros2 bag info ~/.ros/bags/l2/<session>   # expect ~12 Hz cloud, ~250 Hz IMU, ~15
 #   cloud missing for 9 s, then a 22 s gap (2026-12-07). Started warm, it had none.
 
 
+# Analysing bags on an x86 desktop (3D clouds, depth training): ./start_desktop.sh, then
+#   analysis/README.md. Same workspace and URDF, its own image (docker/Dockerfile.desktop).
+
+
 ############## PCA9685 - motor test ##################
 # see "Testing the hardware control" below; the full launch is the only launch
 

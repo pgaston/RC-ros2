@@ -1,0 +1,5 @@
+# "lab sync" copies from here.
+jetson:
+  ssh: pg@192.168.86.36     # through the GL.iNet router from Tomato; on rccar-net: pg@192.168.8.100
+  port: 2222                # on rccar-net: 22
+  bags: ""                  # on the Jetson: echo $ISAAC_ROS_WS/runs/bags

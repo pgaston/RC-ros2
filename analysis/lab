@@ -1,0 +1,11 @@
+#!/bin/bash
+# Bag catalog, 3D and depth training; "analysis/lab --help". In the desktop container.
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+if ! python3 -c 'import mcap' 2>/dev/null; then
+    echo "Run this in the desktop container: ./start_desktop.sh" >&2; exit 1
+fi
+if [ -z "${AMENT_PREFIX_PATH:-}" ]; then source /opt/ros/humble/setup.bash; fi
+[ ! -f "$here/../install/setup.bash" ] || source "$here/../install/setup.bash"
+# Not the car's domain (47), so playing a bag can never reach it.
+export ROS_DOMAIN_ID=77 PYTHONPATH="$here:$PYTHONPATH"
+exec python3 -m rclab "$@"
